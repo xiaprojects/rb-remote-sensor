@@ -1,0 +1,5 @@
+# nvs comes after the app on purpose: the merged image starts at 0x0 and ends
+# with the app, so flashing an update does not erase the calibration.
+# Name,   Type, SubType, Offset,   Size
+factory,  app,  factory, 0x10000,  0x1F0000
+nvs,      data, nvs,     0x200000, 0x6000

@@ -1,0 +1,14 @@
+# ESP-IDF and host test build output
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
+
+# Editor / tooling
+.vscode/
+.clangd
+.cache/
+__pycache__/
+
+# Per-user Claude Code settings (shared .claude/ files are tracked)
+.claude/settings.local.json

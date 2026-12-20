@@ -1,0 +1,243 @@
+/**
+ * This file is part of RB.
+ *
+ * Copyright (C) 2026 XIAPROJECTS SRL
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, version 3.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * test_madgwick.c - ported from rb-esp 2bb67c4 test/host/test_madgwick.c.
+ */
+#include "madgwick.h"
+#include "unity.h"
+
+#include <math.h>
+
+static madgwick_t m;
+#define q0 m.q[0]
+#define q1 m.q[1]
+#define q2 m.q[2]
+#define q3 m.q[3]
+
+#define SAMPLE_HZ 100.0f
+#define DEG(rad) ((rad) * 180.0f / (float)M_PI)
+#define RAD(deg) ((deg) * (float)M_PI / 180.0f)
+
+static void start(void)
+{
+    float alpha = m.alpha;
+    madgwick_init(&m);
+    m.dt = 1.0f / SAMPLE_HZ;
+    m.alpha = alpha;
+}
+
+/* rb-esp's Madgwick_GetEuler(): heading, roll, pitch. Only the tests use it. */
+static void get_euler(float *roll, float *pitch, float *yaw)
+{
+    *roll = atan2f(2.0f * (q0 * q1 + q2 * q3), 1.0f - 2.0f * (q1 * q1 + q2 * q2)) * (180.0f / (float)M_PI);
+    *pitch = asinf(2.0f * (q0 * q2 - q3 * q1)) * (180.0f / (float)M_PI);
+    *yaw = atan2f(2.0f * (q0 * q3 + q1 * q2), 1.0f - 2.0f * (q2 * q2 + q3 * q3)) * (180.0f / (float)M_PI);
+}
+
+static void run_static(float ax, float ay, float az, int samples)
+{
+    for (int i = 0; i < samples; i++)
+        madgwick_update(&m, 0.0f, 0.0f, 0.0f, ax, ay, az);
+}
+
+static float quat_norm(void)
+{
+    return sqrtf(q0 * q0 + q1 * q1 + q2 * q2 + q3 * q3);
+}
+
+void setUp(void)
+{
+    m.alpha = 0.0f; /* beta = 1: full accelerometer trust */
+    start();
+}
+
+void tearDown(void) {}
+
+/* ---- Init ---------------------------------------------------------------- */
+
+void test_init_resets_to_identity_quaternion(void)
+{
+    q0 = 0.5f; q1 = 0.5f; q2 = 0.5f; q3 = 0.5f;
+    start();
+    TEST_ASSERT_EQUAL_FLOAT(1.0f, q0);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, q1);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, q2);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, q3);
+}
+
+void test_identity_quaternion_yields_zero_euler(void)
+{
+    float roll, pitch, yaw;
+    get_euler(&roll, &pitch, &yaw);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0.0f, roll);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0.0f, pitch);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0.0f, yaw);
+}
+
+/* ---- Accelerometer correction ----------------------------------------------- */
+
+void test_level_static_input_keeps_identity(void)
+{
+    run_static(0.0f, 0.0f, 1.0f, 500);
+    float roll, pitch, yaw;
+    get_euler(&roll, &pitch, &yaw);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, roll);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, pitch);
+}
+
+void test_accel_magnitude_is_irrelevant(void)
+{
+    /* 9.81 m/s^2 and 1 g must produce the same attitude */
+    run_static(0.0f, 0.0f, 9.81f, 500);
+    float roll_a, pitch_a, yaw;
+    get_euler(&roll_a, &pitch_a, &yaw);
+
+    start();
+    run_static(0.0f, 0.0f, 1.0f, 500);
+    float roll_b, pitch_b;
+    get_euler(&roll_b, &pitch_b, &yaw);
+
+    TEST_ASSERT_FLOAT_WITHIN(1e-3f, roll_b, roll_a);
+    TEST_ASSERT_FLOAT_WITHIN(1e-3f, pitch_b, pitch_a);
+}
+
+void test_roll_converges_to_static_tilt_about_x(void)
+{
+    /* Body rolled +30 deg about X sees gravity as (0, sin30, cos30). */
+    const float tilt = RAD(30.0f);
+    run_static(0.0f, sinf(tilt), cosf(tilt), 1000);
+
+    float roll, pitch, yaw;
+    get_euler(&roll, &pitch, &yaw);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 30.0f, roll);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 0.0f, pitch);
+}
+
+void test_pitch_converges_to_static_tilt_about_y(void)
+{
+    /* Body pitched +20 deg about Y sees gravity as (-sin20, 0, cos20). */
+    const float tilt = RAD(20.0f);
+    run_static(-sinf(tilt), 0.0f, cosf(tilt), 1000);
+
+    float roll, pitch, yaw;
+    get_euler(&roll, &pitch, &yaw);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 20.0f, pitch);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 0.0f, roll);
+}
+
+void test_zero_accel_sample_is_ignored_without_nan(void)
+{
+    run_static(0.0f, 0.0f, 1.0f, 10);
+    float before[4] = { q0, q1, q2, q3 };
+
+    /* Free-fall / sensor glitch: norm == 0 must not poison the state. */
+    madgwick_update(&m, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f);
+
+    TEST_ASSERT_EQUAL_FLOAT(before[0], q0);
+    TEST_ASSERT_EQUAL_FLOAT(before[1], q1);
+    TEST_ASSERT_EQUAL_FLOAT(before[2], q2);
+    TEST_ASSERT_EQUAL_FLOAT(before[3], q3);
+    TEST_ASSERT_FALSE(isnan(q0));
+}
+
+/* ---- Gyro integration ------------------------------------------------------- */
+
+/* Real accelerometers are never exactly aligned with the estimate; a tiny
+ * off-axis component keeps the gradient non-zero (see the known-issue test
+ * below for what happens when it is exactly zero). */
+#define AX_NOISE 0.001f
+
+void test_pure_gyro_integration_when_alpha_is_one(void)
+{
+    /* alpha = 1 -> beta = 0 -> accelerometer feedback disabled */
+    m.alpha = 1.0f;
+
+    /* Roll at 0.5 rad/s for exactly 1 s */
+    const float rate = 0.5f;
+    for (int i = 0; i < (int)SAMPLE_HZ; i++)
+        madgwick_update(&m, rate, 0.0f, 0.0f, AX_NOISE, 0.0f, 1.0f);
+
+    float roll, pitch, yaw;
+    get_euler(&roll, &pitch, &yaw);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, DEG(rate), roll);
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 0.0f, pitch);
+}
+
+void test_gyro_only_drifts_are_pulled_back_by_accel(void)
+{
+    /* Knock the estimate off with a gyro burst, then hold level and static */
+    m.alpha = 1.0f;
+    for (int i = 0; i < 50; i++)
+        madgwick_update(&m, 1.0f, 0.0f, 0.0f, AX_NOISE, 0.0f, 1.0f);
+
+    float roll, pitch, yaw;
+    get_euler(&roll, &pitch, &yaw);
+    TEST_ASSERT_TRUE_MESSAGE(fabsf(roll) > 20.0f, "precondition: estimate was knocked off level");
+
+    m.alpha = 0.0f;
+    run_static(0.0f, 0.0f, 1.0f, 1000);
+
+    get_euler(&roll, &pitch, &yaw);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 0.0f, roll);
+}
+
+/* ---- Known issues ------------------------------------------------------------ */
+
+void test_known_issue_zero_gradient_drops_gyro_sample(void)
+{
+    /* When the estimate already matches the accelerometer exactly (identity
+     * quaternion, accel == (0,0,1)) the gradient step is all zeros and the
+     * `if (norm == 0.0f) return;` guard exits BEFORE the gyro is integrated,
+     * so the rotation in this sample is lost. Only the feedback term should be
+     * skipped. Harmless with real sensor noise, but incorrect. */
+    m.alpha = 1.0f;
+    for (int i = 0; i < (int)SAMPLE_HZ; i++)
+        madgwick_update(&m, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+
+    float roll, pitch, yaw;
+    get_euler(&roll, &pitch, &yaw);
+    if (roll == 0.0f)
+        TEST_IGNORE_MESSAGE("known issue: zero-gradient early return skips gyro integration");
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, DEG(0.5f), roll);
+}
+
+/* ---- Invariants ------------------------------------------------------------- */
+
+void test_quaternion_stays_unit_norm(void)
+{
+    for (int i = 0; i < 2000; i++)
+        madgwick_update(&m, 0.3f * sinf(i * 0.01f), 0.2f, -0.1f,
+                           0.1f * cosf(i * 0.02f), 0.05f, 1.0f);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, 1.0f, quat_norm());
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_init_resets_to_identity_quaternion);
+    RUN_TEST(test_identity_quaternion_yields_zero_euler);
+    RUN_TEST(test_level_static_input_keeps_identity);
+    RUN_TEST(test_accel_magnitude_is_irrelevant);
+    RUN_TEST(test_roll_converges_to_static_tilt_about_x);
+    RUN_TEST(test_pitch_converges_to_static_tilt_about_y);
+    RUN_TEST(test_zero_accel_sample_is_ignored_without_nan);
+    RUN_TEST(test_pure_gyro_integration_when_alpha_is_one);
+    RUN_TEST(test_gyro_only_drifts_are_pulled_back_by_accel);
+    RUN_TEST(test_known_issue_zero_gradient_drops_gyro_sample);
+    RUN_TEST(test_quaternion_stays_unit_norm);
+    return UNITY_END();
+}

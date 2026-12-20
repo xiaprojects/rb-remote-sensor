@@ -1,0 +1,19 @@
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+# No logs: ESP_LOGx is compiled out, in the bootloader too
+CONFIG_LOG_DEFAULT_LEVEL_NONE=y
+CONFIG_BOOTLOADER_LOG_LEVEL_NONE=y
+# USB carries sentences only. The C3 ROM copies any console to USB, so there is none.
+# Only the ROM's own text at a reset is left, and accepted. A crash prints nothing.
+CONFIG_ESP_CONSOLE_NONE=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_INIT=y
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_BROWNOUT_DET=y
+CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
+# 1 ms ticks: the I2C timeouts and the 50 ms loop need them
+CONFIG_FREERTOS_HZ=1000
+# The whole node runs in app_main, the compass fit included
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288
