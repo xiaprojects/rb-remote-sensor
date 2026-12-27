@@ -123,3 +123,25 @@ int rs_sentence_message(char *buf, size_t size, rs_level_t level, const char *co
         return finish(buf, size, -1);
     return finish(buf, size, snprintf(buf, size, "$RBDIA,%d,%s,%s", (int)level, component, clean));
 }
+
+/* A text field of the hello, "" if it is unknown or could break the sentence */
+static const char *hello_text(const char *s)
+{
+    static const char allowed[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-_";
+    return s != NULL && s[strspn(s, allowed)] == '\0' ? s : "";
+}
+
+int rs_sentence_hello(char *buf, size_t size, const rs_identity_t *id, const char *serial, uint32_t uptime_s,
+                      uint16_t groups)
+{
+    return finish(buf, size,
+                  snprintf(buf, size, "$RBDSP,%d,,%s,,%s,,,%lu,%d,,,,,,%d,%X,%s,%s", RS_PRODUCT, hello_text(id->version),
+                           hello_text(serial), (unsigned long)uptime_s, id->reset_reason, RS_CMD_PROTOCOL,
+                           (unsigned)groups, hello_text(id->chip), hello_text(id->image)));
+}
+
+bool rs_sentence_flushes(const char *sentence)
+{
+    return strncmp(sentence, "$RB", 3) == 0 && strncmp(sentence, "$RBDIA,", 7) != 0 &&
+           strncmp(sentence, "$RBDSP,", 7) != 0;
+}

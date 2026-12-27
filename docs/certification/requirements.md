@@ -420,6 +420,20 @@ version or out of range.**
 
 Derived (owner, 2026-12-20): to record the configuration of an installed unit.
 
+### RB11-HLR-SYS-120 — The node says what it is
+
+**The node shall send `$RBDSP`, with its version, serial number, command groups, chip and image name, each complete or
+empty, at its first step and every 10 s after it.**
+
+- **Parent:** RB11-SYS-SYS-030
+- **Source:** RBP-008-12 and RBP-008-26 of rb-platform; `components/rs_core/src/rs_sentence.c`, `components/rs_core/src/rs_node.c`, `components/rs_core/src/rs_ems.c`
+- **Verification:** test
+- **Derived:** yes
+- **Tests:** `test_hello_sentence`, `test_hello`, `test_received_hello_does_nothing`, `test_only_sensor_data_flushes`
+
+Derived (owner, RBP-008): RB-01 needs it to offer the right commands and firmware. Review: `rs_usb_send()` asks
+`rs_sentence_flushes()` before it throws away what waits, so a hello never costs an attitude.
+
 ### RB11-HLR-EMS-010 — A lost probe empties its field
 
 **The EMS node shall leave the field of a probe empty in the first sentence after an open, shorted, missing or

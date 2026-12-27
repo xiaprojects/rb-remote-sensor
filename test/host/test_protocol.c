@@ -158,6 +158,50 @@ static void test_message_sentence(void)
     TEST_ASSERT_EQUAL_INT(0, rs_sentence_message(buf, sizeof(buf), RS_INFO, "TOOLONG", "x"));
 }
 
+/* The lines of rb-platform docs/rbp-008/interfaces.md, letter by letter */
+static void test_hello_sentence(void)
+{
+    static const char sensor[] =
+        "$RBDSP,11,,1.0,,A1B2C3D4E5F6,,,120,1,,,,,,1,2AF0,esp32c3,RB-11-C3-GY91-GNSS-USB*6F\r\n";
+    static const char engine[] = "$RBDSP,11,,1.0,,A1B2C3D4E5F7,,,120,1,,,,,,1,3000,esp32c3,RB-11-C3-EMS-K9*37\r\n";
+    char buf[RS_SENTENCE_MAX];
+    rs_identity_t id = {.version = "1.0", .image = "RB-11-C3-GY91-GNSS-USB", .chip = "esp32c3", .reset_reason = 1};
+    int n = rs_sentence_hello(buf, sizeof(buf), &id, "A1B2C3D4E5F6", 120, RS_CMD_GROUPS_SENSOR);
+    TEST_ASSERT_EQUAL_STRING(sensor, buf);
+    TEST_ASSERT_EQUAL_INT((int)strlen(sensor), n);
+
+    /* Whole or not at all: a cut image name is another firmware */
+    for (size_t size = 0; size <= (size_t)n; size++)
+    {
+        buf[0] = 'x';
+        TEST_ASSERT_EQUAL_INT(0, rs_sentence_hello(buf, size, &id, "A1B2C3D4E5F6", 120, RS_CMD_GROUPS_SENSOR));
+        TEST_ASSERT_EQUAL_CHAR(size > 0 ? '\0' : 'x', buf[0]);
+    }
+    TEST_ASSERT_EQUAL_INT(n, rs_sentence_hello(buf, (size_t)n + 1, &id, "A1B2C3D4E5F6", 120, RS_CMD_GROUPS_SENSOR));
+
+    id.image = "RB-11-C3-EMS-K9";
+    rs_sentence_hello(buf, sizeof(buf), &id, "A1B2C3D4E5F7", 120, RS_CMD_GROUPS_EMS);
+    TEST_ASSERT_EQUAL_STRING(engine, buf);
+
+    /* Unknown, or not a name: empty, and never a field more */
+    id = (rs_identity_t){.version = "a,b", .image = "RB-11*00"};
+    rs_sentence_hello(buf, sizeof(buf), &id, NULL, 0, 0);
+    TEST_ASSERT_EQUAL_STRING_LEN("$RBDSP,11,,,,,,,0,0,,,,,,1,0,,*", buf, 31);
+    TEST_ASSERT_EQUAL_INT(18, commas(buf));
+}
+
+/* rs_usb_send() restarts the driver, and so loses what waits, only for these */
+static void test_only_sensor_data_flushes(void)
+{
+    TEST_ASSERT_TRUE(rs_sentence_flushes("$RBATT,1"));
+    TEST_ASSERT_TRUE(rs_sentence_flushes("$RBAIR,1"));
+    TEST_ASSERT_TRUE(rs_sentence_flushes("$RBCYL,1"));
+    TEST_ASSERT_TRUE(rs_sentence_flushes("$RBEMS,1"));
+    TEST_ASSERT_FALSE(rs_sentence_flushes("$RBDSP,11"));
+    TEST_ASSERT_FALSE(rs_sentence_flushes("$RBDIA,0,SYS,x"));
+    TEST_ASSERT_FALSE(rs_sentence_flushes("$GPRMC,1"));
+}
+
 static void test_commands(void)
 {
     rs_cmd_t c;
@@ -384,6 +428,8 @@ int main(void)
     RUN_TEST(test_bad_attitude_is_silence);
     RUN_TEST(test_air_sentence);
     RUN_TEST(test_message_sentence);
+    RUN_TEST(test_hello_sentence);
+    RUN_TEST(test_only_sensor_data_flushes);
     RUN_TEST(test_commands);
     RUN_TEST(test_calibration_commands);
     RUN_TEST(test_anything_else_is_dropped);

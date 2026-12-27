@@ -32,6 +32,8 @@ static rs_ems_t ems;
 static int64_t now_us;
 static char cyl[100], oat[100];
 static int cyl_count, oat_count;
+static char hello[RS_SENTENCE_MAX];
+static int hello_count;
 
 static rs_ems_settings_t stored;
 static bool have_stored;
@@ -57,9 +59,15 @@ static void on_send(void *ctx, const char *s, int len)
     (void)ctx;
     TEST_ASSERT_EQUAL_INT((int)strlen(s), len);
     TEST_ASSERT_EQUAL_STRING("\r\n", s + len - 2);
-    char line[100];
+    char line[RS_SENTENCE_MAX];
     snprintf(line, sizeof(line), "%.*s", len - 2, s);
     TEST_ASSERT_TRUE(rs_nmea_valid(line));
+    if (strncmp(line, "$RBDSP,", 7) == 0)
+    {
+        hello_count++;
+        strcpy(hello, line);
+        return;
+    }
     *strchr(line, '*') = '\0';
     bool is_cyl = strncmp(line, "$RBCYL,", 7) == 0;
     TEST_ASSERT_TRUE(is_cyl || strncmp(line, "$RBEMS,", 7) == 0);
@@ -69,10 +77,11 @@ static void on_send(void *ctx, const char *s, int len)
 
 static void boot(uint16_t fitted)
 {
-    const rs_ems_config_t cfg = {.spi = sim.bus, .fitted = fitted, .send = on_send, .storage = {load, save, NULL}, .serial = "F412FA9C1E20"};
+    const rs_ems_config_t cfg = {.spi = sim.bus, .fitted = fitted, .send = on_send, .storage = {load, save, NULL}, .serial = "F412FA9C1E20",
+                                 .id = {.version = "1.0", .image = "RB-11-C3-EMS-K9", .chip = "esp32c3", .reset_reason = 1}};
     rs_ems_init(&ems, &cfg);
     cyl[0] = oat[0] = '\0';
-    cyl_count = oat_count = 0;
+    cyl_count = oat_count = hello_count = 0;
 }
 
 static void run(int seconds)
@@ -306,6 +315,30 @@ static void test_stuck_line(void)
     TEST_ASSERT_EQUAL_INT(0, cyl_count + oat_count);
 }
 
+/* Who the node is: at once, then every 10 s, with or without probes */
+static void test_hello(void)
+{
+    for (int fitted = 0; fitted <= 0x1FF; fitted += 0x1FF)
+    {
+        now_us = 0;
+        boot((uint16_t)fitted);
+        rs_ems_step(&ems, now_us += 50000);
+        TEST_ASSERT_EQUAL_INT(1, hello_count);
+        for (int i = 0; i < 199; i++)
+            rs_ems_step(&ems, now_us += 50000);
+        TEST_ASSERT_EQUAL_INT(1, hello_count);
+        rs_ems_step(&ems, now_us += 50000);
+        TEST_ASSERT_EQUAL_INT(2, hello_count);
+        run(110);
+        TEST_ASSERT_EQUAL_INT(13, hello_count);
+        TEST_ASSERT_EQUAL_STRING_LEN("$RBDSP,11,,1.0,,F412FA9C1E20,,,120,1,,,,,,1,3000,esp32c3,RB-11-C3-EMS-K9*", hello,
+                                     strlen(hello) - 2);
+        saves = hello_count = 0;
+        command("$RBDSP,11,,1.0,,A1B2C3D4E5F7,,,120,1,,,,,,1,3000,esp32c3,RB-11-C3-EMS-K9");
+        TEST_ASSERT_EQUAL_INT(0, saves + hello_count);
+    }
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -318,5 +351,6 @@ int main(void)
     RUN_TEST(test_implausible_values);
     RUN_TEST(test_calibration);
     RUN_TEST(test_stuck_line);
+    RUN_TEST(test_hello);
     return UNITY_END();
 }

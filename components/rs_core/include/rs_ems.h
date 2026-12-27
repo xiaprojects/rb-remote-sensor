@@ -74,6 +74,7 @@ typedef struct
     void *ctx;
     rs_storage_t storage;
     const char *serial; /* RESET,ALL must name it */
+    rs_identity_t id;   /* for the hello */
 } rs_ems_config_t;
 
 typedef struct

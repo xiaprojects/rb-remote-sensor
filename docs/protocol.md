@@ -14,6 +14,7 @@ mandatory. Baud rate is irrelevant on native USB.
 | `$RBATT` | 10 Hz, or as `ATTRATE` asks: 2 to 20 | 1 s |
 | `$RBAIR` | 2 Hz | 2 s |
 | `$RBDIA` | at the start, on a change, a report every 10 s | not used |
+| `$RBDSP` | at the first step, then every 10 s | not used |
 | GNSS, from the GPS port | as the receiver sends them | not used: see below |
 
 After a dropout RB-01 waits for 10 s of healthy data before returning to a source higher in its
@@ -55,8 +56,8 @@ Fields 3-6 must be numbers, and 1-2 both numbers or both empty, or RB-01 rejects
 
 ## `$RBDIA`: messages
 
-`$RBDIA,level,component,text*hh` (owner, 2026-12-20). New here, not yet in roastbeef's format document; made so that other
-devices can use it too.
+`$RBDIA,level,component,text*hh` (owner, 2026-12-20). Made here so that other devices can use it too; now in roastbeef's
+format document, §5.
 
 | # | Field | Values |
 |---|---|---|
@@ -78,8 +79,13 @@ $RBDIA,1,ATT,none; settling; accelerometer 1.11 g*hh
 - At power-on a magnetometer that can (HMC5883L, AK8963) tests itself against its own field, and `MAG` gives the count of each axis.
   A failure is only reported; it does not switch the compass off.
 - An EMS node reports a probe when its state changes.
-- It gives way to the other sentences when the host does not read. RB-01 (`handleAttitudeSerialLine`) and an RB-09
-  (`RB09_Slave_ParseData`) skip names they do not know: read in their code, not tried.
+- It gives way to the other sentences when the host does not read.
+- **RB-01 reads it** on the `RB-SERIAL` input (`main/rbdia.go`, preliminary, roastbeef 2026-12-23, uncommitted, not tried
+  with a node): a level, component or text out of the rules above rejects the line, a longer text is cut at 62. Each
+  line is an alert titled `<component>: <text>`, one per component: level 2 a warning with sound and voice, 1 an info
+  notification, 0 a silent entry; all go to the flight log. The 10 s report repeats it without a sound. What it does
+  exactly, and its open points (silence closes nothing): roastbeef's format document §5, not repeated here.
+- An RB-09 (`RB09_Slave_ParseData`) skips names it does not know: read in its code, not tried.
 
 ## `$RBCYL` and `$RBEMS` (EMS model)
 
@@ -90,10 +96,14 @@ $RBEMS,,,,,,oat,,,,*hh                                 1 Hz, whole °C
 
 The two sentences RB-01 sends to an RB-04, in the same field order (`../roastbeef/main/ems.go`). A probe that is open,
 shorted, missing or implausible leaves its field **empty** in the same second. With no probe left in a sentence, it stops.
-Beside `$RBDIA` an EMS node sends nothing else, and takes only `TCCAL` and `RESET,ALL,<serial>`.
+Beside `$RBDIA` and `$RBDSP` an EMS node sends nothing else, and takes only `TCCAL` and `RESET,ALL,<serial>`.
 
-- **RB-01 does not read them today.** It takes engine data only over HTTP (`/setEMS`), and its serial input parses `$RBATT`
-  and `$RBAIR` only (PLAN 9.4).
+- **RB-01 reads them** on the `RB-SERIAL` input (`main/ems.go` `parseRBEMS`/`parseRBCYL`, roastbeef 2026-12-23,
+  uncommitted, not tried with a node), into the EMS data as a `POST /setEMS` does: rules, Min/Max, flight log, the
+  "EMS data lost" timer. **An empty field is no reading**: that probe keeps its last value and is not marked received.
+  A field that is not a finite number, or a sentence with every field empty, rejects the whole sentence. `$RBEMS` needs
+  at least 9 fields (battery, the 10th, is optional), `$RBCYL` all 8. The input needs no attitude setting: see
+  [Connecting to RB-01](#connecting-to-rb-01). The reference is roastbeef's format document §1.
 - **An RB-04 reads an empty field as 0** (rb-esp `2bb67c4`, `parse_int_token`): a lost probe shows 0 °C, and `$RBEMS` sets
   RPM and pressures to 0.
 - Each value is `celsius * scale + offset`, the calibration of that installation:
@@ -183,14 +193,53 @@ Settings on RB-01:
    port with `InputProtocol` `1`.
 
 The second form also sends RB-01's NMEA to the node, including `$GPRMC` **and RB-01's own
-`$RBATT`**. The node must never echo or forward what it receives.
+`$RBATT`, `$RBEMS` and `$RBCYL`**. The node must never echo or forward what it receives. RB-01
+writes every field of its own `$RBEMS`/`$RBCYL`, 0 for the probes nobody sent: an echo would
+mark them all received and keep the EMS data alive with frozen values.
+
+For an EMS node only step 2 is needed: RB-01 reads `$RBEMS` and `$RBCYL` whenever the input is
+configured, without `RB-SERIAL` in `AttitudeSourcePriority`.
 
 ## Input to the node: `$RBCMD`
 
-`$RBCMD,<command>[,<value>...]*hh`, the RB-02's remote command protocol. The reference is
-`../rb-esp/docs/tech-debt/rbcmd-display-settings.md`. **It is a proposal dated 2026-12-18, not
-implemented in rb-esp `2bb67c4`**, and nothing in roastbeef sends it yet. Whichever firmware
-implements it first fixes the details for both, so agree changes there.
+`$RBCMD,<command>[,<value>...]*hh`. **The reference, shared with the RB-02 and RB-01, is rb-platform
+[docs/remote-commands.md](https://github.com/xiaprojects/rb-platform/blob/main/docs/remote-commands.md)** (RBP-008, owner 2026-12-25): the table of commands, devices and priorities, the
+handshake and the hello. Agree changes there. This section is what the node does today.
+
+RB-01 neither sends nor obeys it today: its serial inputs skip the sentence, and its UDP and BLE
+passthroughs, being allow-lists, never relay it. The plan to send it: `../roastbeef/docs/tech-debt/rbcmd-plan.md`.
+RB-01 will not refuse a command in flight, so the checks inside the node are the only ones that know the state of the aircraft.
+
+**Confirmation.** The sensor node sends each command it understands back as `$RBDIA,0,SYS,<line>`, commas as `;`. It means
+understood, not succeeded. Planned (PLAN 4.8): the engine node does it too, and the sensor node no longer confirms `TCCAL`,
+which it accepts and does not carry out.
+
+**Hello.** Both models send `$RBDSP` at the first step and then every 10 s, with or without sensors (built 2026-12-27, host tests
+only). The fields are defined in the same rb-platform page. The two `$RBDIA` texts at the start stay: an RB-01 that does not read
+the hello has only them.
+
+```text
+$RBDSP,11,,1.0,,A1B2C3D4E5F6,,,120,1,,,,,,1,2AF0,esp32c3,RB-11-C3-GY91-GNSS-USB*6F
+$RBDSP,11,,1.0,,A1B2C3D4E5F7,,,120,1,,,,,,1,3000,esp32c3,RB-11-C3-EMS-K9*37
+```
+
+| # | Field | Node sends |
+|---|---|---|
+| 1 | product line | 11 |
+| 3 | software version | `RS_VERSION`, from the git tag |
+| 5 | serial number | the chip's MAC address |
+| 8 | uptime (s) | time of the step |
+| 9 | reset reason | the number of ESP-IDF's `esp_reset_reason()` |
+| 15 | protocol version | 1 |
+| 16 | command groups, hexadecimal | sensor node `2BF0` with a GPS port of its own, `2AF0` without; engine node `3000` |
+| 17 | chip | `CONFIG_IDF_TARGET` |
+| 18 | image name | `RS_TEMPLATE_NAME`: the released file name without its version |
+
+- The other fields are empty. A text with any character but letters, digits, `.`, `-` and `_` is sent empty, which means unknown.
+- It is sent whole or not at all: a cut image name would name another firmware. Like `$RBDIA`, one that does not fit in the USB
+  buffer is dropped and leaves the waiting attitude alone.
+- **Never rename a template that was released**: RB-01 finds the update by comparing field 18 whole.
+- A received `$RBDSP` is ignored. `rb11_sim` leaves chip and image empty.
 
 Rules: mandatory checksum, 82 characters at most, exact values, out of range is dropped, settings
 are absolute so a repeat is harmless. Unknown commands are dropped silently.
@@ -202,8 +251,8 @@ are absolute so a repeat is harmless. Unknown commands are dropped silently.
 | `MAGCAL`, `MAGSWING`, `MAGMOUNT`, `MAGOFS`, `MAGVAR`, `MAGDIP`, `MAGFILT`, `MAGALIGN` | compass |
 | `BAROADJ`, `IASZERO`, `IASFILT` | air data: pressure offset in Pa (-500 to 500), pitot zero and filter |
 | `GPSBAUD`, `GPSCOMP` | GPS port, GPS compensation (off: roll and pitch empty; not stored, on again at power-on) |
-| `ATTRATE,<hz>` | rate of `$RBATT`, 2 to 100. The node gives the highest of 20, 10, 5, 4, 2 not over it, and says which in `$RBDIA`. Not stored: 10 Hz at every power-on. New here, not yet in rb-esp's document |
-| `CALIBRATION`, `MAG`, `AXIS` | read and write the compass calibration and the axis mapping ([below](#reading-and-writing-the-calibration)). New here, not yet in rb-esp's document |
+| `ATTRATE,<hz>` | rate of `$RBATT`, 2 to 100. The node gives the highest of 20, 10, 5, 4, 2 not over it, and says which in `$RBDIA`. Not stored: 10 Hz at every power-on. RB-11 only |
+| `CALIBRATION`, `MAG`, `AXIS` | read and write the compass calibration and the axis mapping ([below](#reading-and-writing-the-calibration)). RB-11 only |
 | `RESET,ALL,<serial>` | clear the settings |
 
 The display commands (`SCR`, `LIGHT`, units, arcs) do not apply and are dropped.

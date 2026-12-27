@@ -30,6 +30,7 @@
 #include "freertos/task.h"
 #include "rs_node.h"
 #include "rs_platform.h"
+#include "sdkconfig.h"
 #if RS_BENCH
 #include "rs_sim.h"
 #endif
@@ -50,6 +51,7 @@ void app_main(void)
         .log = rs_usb_log,
         .imu_axes = RS_IMU_AXES,
         .serial = serial,
+        .id = {.version = RS_VERSION, .image = RS_TEMPLATE_NAME, .chip = CONFIG_IDF_TARGET, .reset_reason = (int)esp_reset_reason()},
     };
     rs_nvs_init(&cfg.storage);
     rs_usb_init();

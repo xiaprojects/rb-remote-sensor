@@ -15,7 +15,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
- * rs_sentence.h - $RBATT, $RBAIR, the EMS sentences and $RBDIA.
+ * rs_sentence.h - $RBATT, $RBAIR, the EMS sentences, $RBDIA and $RBDSP.
  *
  * Formats of rb-esp 2bb67c4 main/RB/RB09_Slave.c, with the fields a node has no
  * source for left empty. docs/protocol.md lists them.
@@ -25,6 +25,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #define RS_SENTENCE_MAX 192
 
@@ -54,6 +55,24 @@ typedef struct
     float compass; /* NAN: unknown, field 16 stays empty and the vector is sent */
 } rs_attitude_t;
 
+/* The hello $RBDSP: who the node is. Format: rb-platform docs/remote-commands.md. */
+#define RS_HELLO_EVERY 200 /* loops of 50 ms: 10 s */
+#define RS_PRODUCT 11
+#define RS_CMD_PROTOCOL 1
+/* The command groups a model obeys, field 16 */
+#define RS_CMD_GROUPS_SENSOR 0x2AF0
+#define RS_CMD_GROUP_GPSPORT 0x0100 /* and this with a GPS port of its own */
+#define RS_CMD_GROUPS_EMS 0x3000
+
+/* What the build and the boot know. NULL: unknown, the field is empty. */
+typedef struct
+{
+    const char *version;
+    const char *image; /* the released file name without the version: a master finds the update with it */
+    const char *chip;
+    int reset_reason;
+} rs_identity_t;
+
 /* The whole sentence with checksum and CR LF. Returns its length, or 0 and an
  * empty buffer if a value is not finite or out of RB-01's range, or size is
  * too small: then there is nothing to send. */
@@ -68,5 +87,12 @@ int rs_sentence_oat(char *buf, size_t size, float celsius);
 /* $RBDIA. In the text a comma becomes a semicolon, any other character NMEA reserves a space,
  * and what is over RS_TEXT_MAX is cut. 0 without a text or with a bad level or component. */
 int rs_sentence_message(char *buf, size_t size, rs_level_t level, const char *component, const char *text);
+/* $RBDSP. A text with any character but letters, digits, '.', '-' and '_' is sent as unknown,
+ * never changed or cut: a part of an image name could name another firmware. */
+int rs_sentence_hello(char *buf, size_t size, const rs_identity_t *id, const char *serial, uint32_t uptime_s,
+                      uint16_t groups);
+/* Whether a sentence that does not fit in the USB buffer may throw away all that waits there.
+ * Only for sensor data: a GNSS sentence, a message or a hello never costs an attitude. */
+bool rs_sentence_flushes(const char *sentence);
 
 #endif

@@ -41,6 +41,9 @@ static int att_count, air_count;
 static float att[19], air[8]; /* [k]: field k of the last sentence */
 static bool att_has[19], air_has[8];
 
+static int hello_count;
+static char hello[RS_SENTENCE_MAX]; /* the last one */
+
 static int gnss_count;
 static char gnss[8192]; /* what was passed through */
 
@@ -69,6 +72,11 @@ static void on_send(void *ctx, const char *s, int len)
         split(s, att, att_has, 19);
         TEST_ASSERT_TRUE_MESSAGE(att_has[1] == att_has[2], "one alone: RB-01 rejects the sentence");
         TEST_ASSERT_TRUE(att_has[3]);
+    }
+    else if (strncmp(s, "$RBDSP,", 7) == 0)
+    {
+        hello_count++;
+        strcpy(hello, s);
     }
     else if (strncmp(s, "$RB", 3) != 0)
     {
@@ -124,6 +132,7 @@ static void boot(void)
         .log = on_log,
         .imu_axes = {1, 2, 3},
         .serial = "F412FA9C1E20",
+        .id = {.version = "1.0", .image = "RB-11-C3-GY91-GNSS-USB", .chip = "esp32c3", .reset_reason = 1},
     };
     rs_node_init(&node, &cfg);
 }
@@ -155,7 +164,7 @@ void setUp(void)
 {
     now_us = 0;
     have_stored = false;
-    saves = att_count = air_count = gnss_count = 0;
+    saves = att_count = air_count = gnss_count = hello_count = 0;
     gnss[0] = said[0] = '\0';
     gnss_from = RS_GNSS_BENCH; /* most tests look at roll and pitch without a GPS */
     rs_sim_init(&sim, NULL);
@@ -1299,6 +1308,46 @@ static void test_no_gnss_has_no_roll_and_pitch(void)
     TEST_ASSERT_EQUAL(RS_COMPASS_IDLE, node.compass.state);
 }
 
+/* Who the node is: at once, then every 10 s, with or without sensors */
+static void test_hello(void)
+{
+    static const struct
+    {
+        rs_gnss_t gnss;
+        const char *groups;
+    } from[] = {{RS_GNSS_USB, ",1,2AF0,"}, {RS_GNSS_NONE, ",1,2AF0,"}, {RS_GNSS_UART, ",1,2BF0,"}, {RS_GNSS_BENCH, ",1,2BF0,"}};
+    for (int i = 0; i < 8; i++)
+    {
+        gnss_from = from[i / 2].gnss;
+        rs_sim_init(&sim, NULL);
+        sim.mpu_dead = sim.ak_dead = sim.bmp_dead = i % 2;
+        boot();
+        now_us = 0;
+        hello_count = 0;
+        run(0.05);
+        TEST_ASSERT_EQUAL_INT(1, hello_count);
+        TEST_ASSERT_NOT_NULL_MESSAGE(strstr(hello, from[i / 2].groups), hello);
+        run(9.9);
+        TEST_ASSERT_EQUAL_INT(1, hello_count);
+        run(0.1);
+        TEST_ASSERT_EQUAL_INT(2, hello_count);
+        run(110);
+        TEST_ASSERT_EQUAL_INT(13, hello_count);
+        TEST_ASSERT_NOT_NULL_MESSAGE(strstr(hello, ",F412FA9C1E20,,,120,1,"), hello);
+    }
+}
+
+/* The hello of another device, or its own coming back */
+static void test_received_hello_does_nothing(void)
+{
+    run(1);
+    said[0] = '\0';
+    hello_count = 0;
+    command("$RBDSP,11,,1.0,,A1B2C3D4E5F6,,,120,1,,,,,,1,2AF0,esp32c3,RB-11-C3-GY91-GNSS-USB");
+    TEST_ASSERT_EQUAL_STRING("", said);
+    TEST_ASSERT_EQUAL_INT(0, hello_count + gnss_count + saves);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -1337,5 +1386,7 @@ int main(void)
     RUN_TEST(test_gnss_from_usb);
     RUN_TEST(test_usb_gnss_is_ignored_with_a_receiver);
     RUN_TEST(test_no_gnss_has_no_roll_and_pitch);
+    RUN_TEST(test_hello);
+    RUN_TEST(test_received_hello_does_nothing);
     return UNITY_END();
 }

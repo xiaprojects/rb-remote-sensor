@@ -39,10 +39,10 @@ static bool no_load(void *ctx, void *d, size_t n)
     (void)ctx, (void)d, (void)n;
     return false;
 }
-static void no_send(void *ctx, const char *s, int len)
+static void only_hello(void *ctx, const char *s, int len)
 {
-    (void)ctx, (void)s, (void)len;
-    TEST_FAIL_MESSAGE("nothing to send");
+    (void)ctx, (void)len;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, strncmp(s, "$RBDSP,", 7), "no sensor data to send");
 }
 
 static void test_only_what_was_asked_for(void)
@@ -57,7 +57,7 @@ static void test_only_what_was_asked_for(void)
 
     static rs_node_t node;
     static const rb_mag_bus_t bus = {.read = no_chip, .delay_ms = no_wait};
-    const rs_node_config_t cfg = {.bus = &bus, .storage = {no_load, NULL, NULL}, .send = no_send, .imu_axes = {1, 2, 3}};
+    const rs_node_config_t cfg = {.bus = &bus, .storage = {no_load, NULL, NULL}, .send = only_hello, .imu_axes = {1, 2, 3}};
     rs_node_init(&node, &cfg);
     for (int64_t us = 0; us < 20000000; us += 50000)
         rs_node_step(&node, us);

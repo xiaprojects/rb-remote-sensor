@@ -30,6 +30,7 @@
 #include "rs_compass.h"
 #include "rs_gps.h"
 #include "rs_sensor.h"
+#include "rs_sentence.h"
 #include "rs_settings.h"
 
 /* 20 Hz: the rate every ported filter constant assumes */
@@ -76,6 +77,7 @@ typedef struct
      * reversed) points to the right wing, the nose and up. $RBCMD,AXIS overrides it. */
     int8_t imu_axes[3];
     const char *serial;
+    rs_identity_t id; /* for the hello */
 } rs_node_config_t;
 
 typedef struct

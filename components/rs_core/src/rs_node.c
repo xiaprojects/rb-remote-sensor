@@ -368,6 +368,20 @@ static void step_diag(rs_node_t *n, bool valid)
         say_attitude(n, valid);
 }
 
+static bool has_gps_port(const rs_node_t *n)
+{
+    return n->cfg.gnss == RS_GNSS_UART || n->cfg.gnss == RS_GNSS_BENCH;
+}
+
+static void send_hello(rs_node_t *n)
+{
+    uint16_t groups = RS_CMD_GROUPS_SENSOR | (has_gps_port(n) ? RS_CMD_GROUP_GPSPORT : 0);
+    char buf[RS_SENTENCE_MAX];
+    int len = rs_sentence_hello(buf, sizeof(buf), &n->cfg.id, n->cfg.serial, (uint32_t)(n->now_us / 1000000), groups);
+    if (len > 0)
+        n->cfg.send(n->cfg.ctx, buf, len);
+}
+
 void rs_node_step(rs_node_t *n, int64_t now_us)
 {
     uint32_t now_ms = (uint32_t)(now_us / 1000);
@@ -385,6 +399,8 @@ void rs_node_step(rs_node_t *n, int64_t now_us)
     step_pitot(n, now_us);
     if (n->loops % RS_AIR_EVERY == 0)
         step_air(n, now_ms);
+    if (n->loops % RS_HELLO_EVERY == 0)
+        send_hello(n); /* after the sensor data */
 
     report(n, "ACC", n->imu.online, &n->imu_was_online, n->imu.addr);
     report(n, "BARO", n->baro.online, &n->baro_was_online, n->baro.addr);
@@ -569,11 +585,6 @@ void rs_node_receive(rs_node_t *n, const char *data, int len)
         say(n, RS_INFO, "SYS", line);
         execute(n, &cmd);
     }
-}
-
-static bool has_gps_port(const rs_node_t *n)
-{
-    return n->cfg.gnss == RS_GNSS_UART || n->cfg.gnss == RS_GNSS_BENCH;
 }
 
 void rs_node_receive_gps(rs_node_t *n, const char *data, int len, int64_t now_us)

@@ -107,7 +107,8 @@ static void run_ems(void)
     static rs_sim_tc_t sim;
     rs_sim_tc_init(&sim);
     const rs_ems_config_t cfg = {.spi = sim.bus, .fitted = 0x1FF, .send = on_send, .log = on_log,
-                                 .storage = {load_none, save_none, NULL}, .serial = "000000000000"};
+                                 .storage = {load_none, save_none, NULL}, .serial = "000000000000",
+                                 .id = {.version = "sim"}};
     rs_ems_init(&ems, &cfg);
     for (int64_t us = 50000;; us += 50000)
     {
@@ -145,7 +146,8 @@ int main(int argc, char **argv)
 
     rs_sim_init(&sim, NULL);
     const rs_node_config_t cfg = {.gnss = RS_GNSS_BENCH, .bus = &sim.bus, .storage = {load, save, NULL}, .send = on_send, .log = on_log,
-                                  .imu_axes = {1, 2, 3}, .serial = "000000000000"};
+                                  .imu_axes = {1, 2, 3}, .serial = "000000000000",
+                                  .id = {.version = "sim"}};
     rs_node_init(&node, &cfg);
     FILE *nmea = argc > 1 ? fopen(argv[1], "r") : NULL;
     if (argc > 1 && nmea == NULL)

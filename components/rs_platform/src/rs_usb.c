@@ -23,7 +23,6 @@
  * installing the driver again: what is waiting is never older than about that.
  */
 #include <stdio.h>
-#include <string.h>
 
 #include "driver/usb_serial_jtag.h"
 #include "esp_log.h"
@@ -61,8 +60,8 @@ void rs_usb_send(void *ctx, const char *sentence, int len)
     if (usb_serial_jtag_is_driver_installed() && usb_serial_jtag_write_bytes(sentence, (size_t)len, 0) == len)
         return;
     dropped++;
-    if (strncmp(sentence, "$RB", 3) != 0 || strncmp(sentence, "$RBDIA,", 7) == 0)
-        return; /* a GNSS sentence or a message never throws away the attitude that waits */
+    if (!rs_sentence_flushes(sentence))
+        return;
     int64_t now = esp_timer_get_time();
     if (now - flushed_us < FLUSH_EVERY_US)
         return;

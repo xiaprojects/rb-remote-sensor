@@ -114,6 +114,12 @@ static void send(rs_ems_t *e, const char *buf, int len)
 
 void rs_ems_step(rs_ems_t *e, int64_t now_us)
 {
+    if (e->loops % RS_HELLO_EVERY == 0)
+    {
+        char buf[RS_SENTENCE_MAX];
+        send(e, buf, rs_sentence_hello(buf, sizeof(buf), &e->cfg.id, e->cfg.serial, (uint32_t)(now_us / 1000000),
+                                       RS_CMD_GROUPS_EMS));
+    }
     int k = (int)(e->loops++ % RS_EMS_CYCLE);
     if (k < RS_EMS_PROBES)
     {

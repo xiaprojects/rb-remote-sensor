@@ -4,14 +4,14 @@
 
 | | |
 |---|---|
-| Updated | 2026-12-20 |
+| Updated | 2026-12-27 |
 | Restore point | [RESTORE-POINT.md](RESTORE-POINT.md), the first commit |
-| EMS model | started: nine type K probes, Phase 9. Builds and host tests only; no chip tried. **RB-01 cannot read it yet** (9.4) |
+| EMS model | started: nine type K probes, Phase 9. Builds and host tests only; no chip tried. RB-01 reads `$RBEMS`/`$RBCYL` and `$RBDIA` in the owner's uncommitted roastbeef changes (9.4, 2026-12-23), not tried with a node |
 | Done | all the software of Phases 0-6 that needs no hardware: GPS, in-flight compass calibration, pitot, four IMUs, three barometers. Host tests pass plain and sanitized, all six C3 images build, the PC sample runs end to end |
 | Current phase | the `GNSS-USB` sample works on the bench and with RB-01 (owner, 2026-12-20) |
 | **Next step** | the signs by hand and a calibration in the aircraft (4.6) |
 | Certification | requirements, hazards and open points drafted 2026-12-20: [certification/](certification/README.md). To be reviewed |
-| Needs the owner | Q11, Q13, Q14 and Q15 below; 9.4; 7.6 and 7.7, asked for by the RB-01 session. **RB-09 (rb-esp) shows a level horizon when roll and pitch are empty** (7.5). RB-01 accepts them in the owner's uncommitted roastbeef changes |
+| Needs the owner | Q11, Q13, Q14 and Q15 below; 7.6 and 7.7, asked for by the RB-01 session. **RB-09 (rb-esp) shows a level horizon when roll and pitch are empty** (7.5). RB-01 accepts them in the owner's uncommitted roastbeef changes |
 | First hardware run | 2026-12-19, ESP32-C3 rev 1.1, GY-91 (MPU at 0x68, BMP280 at 0x76, no magnetometer answers). `NOGNSS`: `$RBATT` 10.3 Hz, `$RBAIR` 2.0 Hz, no bad line, roll and pitch empty. `GNSS-USB`: `$RBAIR` 2 Hz, **no `$RBATT`**: the accelerometer reads about 1.11 g at rest and the attitude settles only within 0.10 g of 1 g (Q14) |
 | Second hardware run | 2026-12-20, same board, `GNSS-USB` without logs, no GNSS sent to it. Only the ROM text at the reset, then sentences: 60 s, `$RBATT` 10.0 Hz, `$RBAIR` 2.0 Hz, no bad line. **`$RBATT` started this time**, roll and pitch empty as they should be: the accelerometer read 1.02 g in this position, so its error seems to depend on the position (Q14 stays open) |
 | Third hardware run | 2026-12-20, same C3, sensor board changed by the owner. BMP280 at 0x76 (ID 0x58) and `$RBAIR` 2.0 Hz, **no `$RBATT`**: a temporary diagnostic image found no IMU; only 0x76 answers of the twelve addresses tried (0x68, 0x69, 0x6A, 0x6B, 0x18, 0x19, 0x76, 0x77, 0x0C, 0x0D, 0x1E, 0x30). Not Q14. Check the board's NCS pin and wiring, or change it. The normal `GNSS-USB` image is back on the C3 |
@@ -23,7 +23,8 @@
 | Ninth hardware run | 2026-12-20, same board, image with D16 and the field before a calibration. Fields 13-15 sent from 84 s on (1497 sentences, length 50.0 µT, field 16 always empty). Third `MAGCAL,GROUND`: `LOW COVERAGE` after 241 s. Coverage was too low when it ended, most likely with its 600 samples used up: one is stored for every 3% the field moves, about two and a half circles of movement in all, so turning the board all ways uses them up. D16 not exercised. `no roll and pitch without GNSS` came and went with a 3D fix: D17 |
 | Tenth hardware run | 2026-12-20, same board, image with D17. Roll and pitch never blank once shown (743 sentences, then 713 in the calibration). **Fifth `MAGCAL,GROUND`: OK**, residual 1.35%, 44 s, 24 of 24 sectors, one circle each way at about 30 degrees; half axes 33.1 30.8 34.5, centre -3.7 24.4 -20.7 uT. Field 16 filled 0.1 s later. The axes differ by 1.12 only, so D16 was not needed: the `IMPLAUSIBLE` of the eighth run is not explained. The field is weaker than the 47 uT or so expected in Italy, perhaps steel indoors. After a reset the settings were loaded and field 16 was filled. At rest the heading moved between 4.8 and 7.6 degrees. **Validated by the owner the same day: heading against an external certified compass, very good; and with RB-01, all functions working** |
 | Eleventh hardware run | 2026-12-20, image `920e96ccf026` with the calibration commands. The calibration survived the update from settings version 2. Dump, `MAGCAL,RESET`, restore: the same text and the heading back. Axes turned by half a turn: roll and pitch reversed, heading 180 degrees away; then restored. Two resets over USB: the same dump, heading within 2 degrees, roll and pitch within 1 degree; all three back 12.7 s after the reset with the board still, 22.2 s when it moved during the gyro calibration. The node's roll and pitch stayed within about 0.3 degrees of the accelerometer. Not a real power-off |
-| Not verified | a real power-off; the udev rule of the tutorial; the GPS port; every other sensor |
+| Remote commands (RBP-008) | the hello `$RBDSP` is built in both models (4.9): host tests and all six C3 images, **not tried on a board or with RB-01**. The corrected confirmations (4.8) are not started |
+| Not verified | the hello on hardware; a real power-off; the udev rule of the tutorial; the GPS port; every other sensor |
 
 **To resume:** read this block, then the first unticked step. Tick a step only when its check has
 passed, and update this block in the same change.
@@ -146,6 +147,12 @@ node finds it early.
 - [x] 4.7 `$RBCMD` to read and write the compass calibration and the axis mapping (owner, 2026-12-20;
       [protocol.md](protocol.md#reading-and-writing-the-calibration)). Host tests, and on the board 2026-12-20. Settings version 3: a stored version 2 is
       read, so an update keeps the calibration; going back to an older image loses it once something was saved. **[rb-esp]** add the commands to the command document.
+- [ ] 4.8 Confirm each command as `$RBDIA,0,SYS,<line>` in both models, and only those the model carries out (RBP-008-28). Today
+      `rs_ems_receive()` confirms nothing and `rs_node_receive()` confirms `TCCAL`.
+- [x] 4.9 The hello `$RBDSP` at the start and every 10 s (RBP-008-12, -26), with the image name as field 18
+      ([protocol.md](protocol.md#input-to-the-node-rbcmd)). `rs_sentence_flushes()` tells `rs_usb_send()` that it never empties the queue
+      in which the attitude waits. Host tests and all six C3 images, 2026-12-27.
+- [ ] 4.9b **[hardware]** the hello of a sensor node and of an engine node, read from a board.
 - [ ] 4.6 **[hardware]** swing on the bench, then installed.
 
 **Check:** field 16 empty until calibrated; heading within 5° on the swing.
@@ -206,8 +213,9 @@ A design to agree with the owner, not work to start from this repo.
 - [x] 9.3b Scale and offset per probe, `TCCAL`, stored in the node. Owner, 2026-12-19: the factors in rb-ems-go (0.93) were
       measured against the certified instrument installed in the aircraft, and correct the fastons and the wiring of the
       probes. They belong to that installation, so the default is 1 and 0.
-- [ ] 9.4 **[roastbeef]** read `$RBCYL` and `$RBEMS` from a node, empty fields as "no reading", into the EMS data as `/setEMS`
-      does.
+- [x] 9.4 **[roastbeef]** read `$RBCYL` and `$RBEMS` from a node, empty fields as "no reading", into the EMS data as `/setEMS`
+      does. Done in roastbeef 2026-12-23 (`main/ems.go`, with `$RBDIA` in `main/rbdia.go`): uncommitted, its `make check`
+      green, not tried with a real node ([protocol.md](protocol.md#rbcyl-and-rbems-ems-model)).
 - [ ] 9.5 **[hardware]** one board of each chip: boot with the selects on GPIO 2, 8 and 9, a probe in ice and boiling water,
       and unplugging it while running.
 - [ ] 9.6 More inputs (RPM, pressures, six cylinders): needs a 74HC138 or the S3 (Q13).
@@ -254,7 +262,7 @@ later, outside this repo.
 | Q14 | Two sensor boards read 1.10 to 1.11 g at rest, and a GY-85 1.17 g. The start-up limit is now 1.0 g instead of 0.10 g (D14), so they start. The error itself is still there: in the G field, perhaps in roll and pitch, and above 0.10 g the filter trusts the accelerometer less. Calibrate the accelerometer? | yes: six faces, stored in the node, as a new `$RBCMD` agreed with the RB-02 |
 | Q15 | Fields 13-15 are now sent before a calibration with field 16 empty (owner, 2026-12-20). RB-01 (`serialHeadingLocked()`) makes a heading from 13-15 even so, and its format document says they are calibrated or empty. Change RB-01 | yes, before such a node is used with it: **[roastbeef]** use the vector for a heading only when field 16 is filled, and say so in the format document. The magnetometer-only sentence (7.6) also leaves 16 empty, so it needs another mark |
 | Q9 | An RB-02 on `RESET SETTINGS` gets attitude compensation 1 instead of 230, which shakes the filter by 1-3° in our simulation. Fix it in rb-esp? | RB-11 uses 230/250, the RB-02 first-boot value |
-| Q8 | Who sends `$RBCMD`: RB-01 settings page, PC tool? No sender exists in roastbeef today | PC tool first |
+| Q8 | Who sends `$RBCMD`, and when | **Answered** (owner, 2026-12-25, RBP-008): the PC tool today; RB-01 from its settings page, confirmed by the pilot, with no limit by speed or flight state. The checks inside the node stay |
 
 ## Risks
 

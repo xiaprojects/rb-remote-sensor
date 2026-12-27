@@ -30,6 +30,7 @@
 #include "freertos/task.h"
 #include "rs_ems.h"
 #include "rs_platform.h"
+#include "sdkconfig.h"
 #if RS_BENCH
 #include "rs_sim_tc.h"
 #endif
@@ -45,7 +46,8 @@ void app_main(void)
     esp_efuse_mac_get_default(mac);
     snprintf(serial, sizeof(serial), "%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 
-    rs_ems_config_t cfg = {.send = rs_usb_send, .log = rs_usb_log, .serial = serial};
+    rs_ems_config_t cfg = {.send = rs_usb_send, .log = rs_usb_log, .serial = serial,
+                           .id = {.version = RS_VERSION, .image = RS_TEMPLATE_NAME, .chip = CONFIG_IDF_TARGET, .reset_reason = (int)esp_reset_reason()}};
     for (int k = 0; k < RS_EMS_PROBES; k++)
         if (select[k] >= 0)
             cfg.fitted |= (uint16_t)(1u << k);

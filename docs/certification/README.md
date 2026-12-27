@@ -51,6 +51,7 @@ Derived requirements, which have to come back to this table:
 | RB11-HLR-ATT-050 | in FHA-2: it takes away a false correction. The price is no correction at 10 km/h or less, where an aircraft is on the ground |
 | RB11-HLR-ATT-130 | in FHA-1: about 12 s without an attitude after a command that only an installer sends |
 | RB11-HLR-SYS-110 | reading changes nothing. Writing is in FHA-2 and FHA-4: the values are checked for range, not for being those of this board |
+| RB11-HLR-SYS-120 | it carries no sensor value, is sent after the sensor data of its step, and is dropped when it does not fit. A wrong image name could lead to a wrong firmware: it is sent whole or empty |
 
 **A single node cannot find every wrong value.** One IMU with a slow error can pass every check here. Only a comparison with an independent source can find it. RB-01 changes source when one
 *stops*; it does not compare them.

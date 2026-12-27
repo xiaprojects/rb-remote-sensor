@@ -63,6 +63,10 @@ def parse(line):
         if len(values) != 3 or values[0] not in LEVELS:
             raise ValueError(line)
         return name, values
+    if name == "RBDSP":
+        if len(values) < 18:  # fields are only added at the end
+            raise ValueError(line)
+        return name, values
     names = FIELDS[name] if name in FIELDS else ()
     if len(values) != len(names):
         raise ValueError(line)
@@ -170,6 +174,7 @@ def main():
     start = time.monotonic()
     count, last, gap, value = {}, {}, {}, {}
     gnss = Gnss()
+    hello = None
     bad, buf, shown, first = 0, b"", start, True
     while args.seconds is None or time.monotonic() - start < args.seconds:
         if select.select([fd], [], [], 0.2)[0]:
@@ -194,6 +199,13 @@ def main():
                 continue
             if name == "RBDIA":
                 print(f"   {LEVELS[values[0]]} {values[1]}: {values[2]}")
+                continue
+            if name == "RBDSP":
+                who = [v for i, v in enumerate(values) if i != 7]  # all but the uptime
+                if who != hello:
+                    hello = who
+                    print(f"   hello: version {values[2] or '-'}, serial {values[4] or '-'}, reset reason {values[8] or '-'}, "
+                          f"command groups {values[15] or '-'}, chip {values[16] or '-'}, image {values[17] or 'unknown'}")
                 continue
             if name in last:
                 gap[name] = max(gap.get(name, 0), now - last[name])
