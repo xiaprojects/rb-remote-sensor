@@ -102,3 +102,17 @@ uint32_t rs_usb_dropped(void)
 {
     return dropped;
 }
+
+bool rs_usb_all_read(void *ctx)
+{
+    (void)ctx;
+    return usb_serial_jtag_is_driver_installed() && usb_serial_jtag_wait_tx_done(0) == ESP_OK;
+}
+
+void rs_usb_discard(void *ctx)
+{
+    (void)ctx;
+    if (usb_serial_jtag_is_driver_installed())
+        usb_serial_jtag_driver_uninstall();
+    install();
+}

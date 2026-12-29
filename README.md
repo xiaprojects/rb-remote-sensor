@@ -29,6 +29,7 @@ avionics over one USB cable.
 | Compass | AK8963 (GY-91) | MMC5883MA, QMC5883P, QMC5883L, HMC5883L |
 | Engine (EMS model) | 9 type K thermocouples: EGT, CHT, OAT | MAX31855K, MAX31856 |
 | Air data | BMP280 (GY-91) | BMP388/390, MS5611, MS4525DO (pitot) |
+| Pages of a display (knob model) | one rotary knob with push, four buttons. Not tried on a board | |
 
 Attitude filter, calibration and several drivers come from the RB-02 firmware,
 [rb-esp](https://github.com/xiaprojects/rb-esp).

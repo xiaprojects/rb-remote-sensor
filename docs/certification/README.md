@@ -13,7 +13,8 @@ RB-01's own file set is `docs/certification/` in [roastbeef](https://github.com/
 ## Scope
 
 The sensor node: an ESP32-C3 with IMU, magnetometer and barometer, images `GNSS-USB` and `GNSS-TTL`, as a **backup source** of one RB-01. `NOGNSS` never gives
-roll and pitch. The EMS model has one requirement so far and no hardware test. The `BENCH` images are tools, not products.
+roll and pitch. The EMS model has one requirement so far and no hardware test. The knob model (`KNOB`) sends no flight data: its hazard is a page that
+changes when nobody wants it, or on an RB-02 a changed QNH; it has no hardware test. The `BENCH` images are tools, not products.
 
 The display, the choice between sources and the alerts to the pilot belong to RB-01.
 

@@ -25,7 +25,8 @@
 | Eleventh hardware run | 2026-12-20, image `920e96ccf026` with the calibration commands. The calibration survived the update from settings version 2. Dump, `MAGCAL,RESET`, restore: the same text and the heading back. Axes turned by half a turn: roll and pitch reversed, heading 180 degrees away; then restored. Two resets over USB: the same dump, heading within 2 degrees, roll and pitch within 1 degree; all three back 12.7 s after the reset with the board still, 22.2 s when it moved during the gyro calibration. The node's roll and pitch stayed within about 0.3 degrees of the accelerometer. Not a real power-off |
 | Twelfth hardware run | 2026-12-28, a bare ESP32-C3 rev 1.1 with an empty flash, new image `RB-11-C3-SIM-BENCH` (2.7). A whole circuit, 754 s, no bad line: `$RBATT` 10.0 Hz, `$RBAIR` 2.0 Hz, `$GNRMC` 5.0 Hz, `$RBCYL` and `$RBEMS` 1.0 Hz. In flight roll within 1.0 degree of the simulated flight, pitch 0.5, compass 5.7. Every command of both models confirmed, but `IASZERO` and the filters were not checked beyond that. Loop 9 ms of 50; **397 ms once, for the fit of a compass swing**: a gap of 0.49 s in `$RBATT`, on the ground, also on a real node. A second run: `MAGCAL,START` after take-off ended OK 232 s later, residual 0.23%, during the second full turn. Not tried with RB-01 |
 | Remote commands (RBP-008) | the hello `$RBDSP` is built in both models (4.9): host tests and all C3 images. Seen on a board 2026-12-28, but from the simulator, which puts both groups in it; **not from a real node, nor with RB-01**. The confirmations are corrected in both models (4.8), 2026-12-29: host tests only |
-| Not verified | the filter correction of #2 on hardware; the hello and the corrected confirmations on hardware; a real power-off; the udev rule of the tutorial; the GPS port; every other sensor |
+| Knob model (RBP-015) | `RB-11-C3-KNOB` sends `$RBCMD,NAV` (Phase 10), 2026-12-29: host tests and the image builds; **never on a board** |
+| Not verified | the whole knob model on hardware, its pins included; the filter correction of #2 on hardware; the hello and the corrected confirmations on hardware; a real power-off; the udev rule of the tutorial; the GPS port; every other sensor |
 
 **To resume:** read this block, then the first unticked step. Tick a step only when its check has
 passed, and update this block in the same change.
@@ -229,6 +230,17 @@ A design to agree with the owner, not work to start from this repo.
 - [ ] 9.6 More inputs (RPM, pressures, six cylinders): needs a 74HC138 or the S3 (Q13).
 
 **Check:** within the chips' tolerance at 0 and 100 °C; an unplugged probe goes empty within 3 s.
+
+## Phase 10: knob model (RBP-015 step 1a, #3)
+
+- [x] 10.1 `rs_knob`, `rs_sentence_nav()`, `app_knob.c`, image `RB-11-C3-KNOB`, `tools/rb11.py`. Host tests and all eight C3 images,
+      2026-12-29.
+- [ ] 10.2 The pins of [hardware.md](hardware.md#knob-model-one-knob-and-four-buttons): a proposal, to be confirmed by the owner.
+- [ ] 10.3 **[hardware]** every key on a PC, the direction of the knob, the cable pulled while turning, and the terminal opened after 20
+      presses with it closed: at most the last two come.
+- [ ] 10.4 **[hardware]** with an RB-01 and an RB-02 that know `NAV`.
+
+**Check:** one line for each click and press, none that is old.
 
 ## Decisions
 

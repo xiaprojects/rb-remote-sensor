@@ -27,7 +27,7 @@ a pure seam the first step in testing anything. Here the seam exists from the st
 structural difference from rb-esp; `../rb-ems-esp32` uses the same split.
 
 ```
-main/                       app_main.c, app_ems.c, app_sim.c, BuildMachine-Template-*.h
+main/                       app_main.c, app_ems.c, app_knob.c, app_sim.c, BuildMachine-Template-*.h
 components/rs_core/         pure C
 components/rs_platform/     ESP-IDF glue
 components/rs_sim/          simulated GY-91, thermocouples and flight, BENCH and tests only
@@ -48,6 +48,12 @@ reads one probe, so a probe is read once a second.
 | it reports no fault | open, shorted, out of range |
 | it has settled | MAX31856: 3 s after being set up, for its open probe test |
 | the value is plausible | -70 to 1372 °C; OAT -70 to 70 °C |
+
+## The knob model
+
+`rs_knob`, no sensors. A template with `RS_KNOB_PINS` builds it (`app_knob.c`). Its two halves run at two rates: a timer reads the
+contacts every millisecond and turns them into keys, and a loop of 10 ms turns the keys into `$RBCMD,NAV` lines and throws away
+what the master did not read in time.
 
 ## Sensor plugins
 

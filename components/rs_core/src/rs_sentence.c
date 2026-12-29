@@ -140,6 +140,14 @@ int rs_sentence_hello(char *buf, size_t size, const rs_identity_t *id, const cha
                            (unsigned)groups, hello_text(id->chip), hello_text(id->image)));
 }
 
+int rs_sentence_nav(char *buf, size_t size, rs_key_t key)
+{
+    static const char *const name[RS_KEYS] = {"UP", "DOWN", "PUSH", "A", "B", "C", "D"};
+    if ((int)key < 0 || key >= RS_KEYS)
+        return finish(buf, size, -1);
+    return finish(buf, size, snprintf(buf, size, "$RBCMD,NAV,,%s", name[key]));
+}
+
 bool rs_sentence_flushes(const char *sentence)
 {
     return strncmp(sentence, "$RB", 3) == 0 && strncmp(sentence, "$RBDIA,", 7) != 0 &&

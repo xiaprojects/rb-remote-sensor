@@ -49,7 +49,8 @@ itself (4800 to 115200).
 | `RB-11-C3-BENCH` | none; simulated sensors, never fly it | always, simulated |
 | `RB-11-C3-SIM-BENCH` | simulated: a whole flight with GNSS and engine, never fly it ([simulator.md](simulator.md)) | with the simulated fix |
 
-The EMS model has its own images, `RB-11-C3-EMS-K9` and the simulated `RB-11-C3-EMS-BENCH`: next section.
+The EMS model has its own images, `RB-11-C3-EMS-K9` and the simulated `RB-11-C3-EMS-BENCH`: next section. The knob model is
+`RB-11-C3-KNOB`, [below](#knob-model-one-knob-and-four-buttons).
 
 ## EMS model: thermocouples
 
@@ -91,6 +92,27 @@ The C3 has 13 free pins beside USB and flash. Three are the bus, one (21) carrie
 
 Nine is also what the sentences carry: `$RBCYL` has four cylinders. Six cylinders need 13 probes, so a decoder **and** a
 wider sentence. RPM or pressures on the C3 need the decoder too.
+
+## Knob model: one knob and four buttons
+
+`RB-11-C3-KNOB`, no sensors. **The pins are a proposal and were never tried on a board.** They are set in the template:
+
+| GPIO | Use |
+|---|---|
+| 0, 1 | knob, contacts A and B |
+| 3 | knob push |
+| 4, 5, 6, 7 | button A, B, C, D |
+| 10 | serial output, 9600 baud, 8N1, 3.3 V: the same key lines as USB, nothing else |
+| 18, 19 | USB |
+| 20 | free |
+
+- **Each contact closes to ground**: the common pin of the knob, one side of its push and one side of each button go to GND. The
+  chip's own pull-ups hold them high, so no resistor is needed on a short cable.
+- **Not on 2, 8 and 9**: a finger on one of them at power-on stops the start.
+- The knob must rest with **both contacts open** and make one whole cycle for each click, as an EC11 with as many pulses as
+  clicks does. One with two clicks for each pulse sends only every second click.
+- If a turn to the left sends `DOWN`, set `RS_KNOB_REVERSE` to `true` in the template, or swap contacts A and B.
+- 3.3 V only, and share ground with the reader of the serial output.
 
 ## Wiring
 

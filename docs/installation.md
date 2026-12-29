@@ -90,3 +90,12 @@ Repeat it for a probe whenever its connectors or wires change.
 
 The probes are `EGT1`-`EGT4`, `CHT1`-`CHT4` and `OAT`. The factors of an existing rb-ems-go installation (`r0`, `r0Offset`) can be
 used as they are only if probes, connectors and wiring stay the same.
+
+## 7. Knob model
+
+`RB-11-C3-KNOB` has no sensor and needs no calibration. Wire it as in
+[hardware.md](hardware.md#knob-model-one-knob-and-four-buttons). **Never tried on a board yet.** On the ground, with a PC:
+
+1. `tools/rb11.py PORT` prints a line for each key. Turn left: `UP`. Turn right: `DOWN`. Push, then A, B, C, D.
+2. One line for each click and each press, none while a button is held.
+3. Fix it where a hand or a cable cannot press it by accident: on an RB-02 the knob can change the QNH.

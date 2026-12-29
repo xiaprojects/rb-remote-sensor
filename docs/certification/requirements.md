@@ -58,6 +58,12 @@ magnetometer.**
 
 - **Source:** EMS model, PLAN phase 9
 
+### RB11-SYS-CTL-010 — No key that the pilot did not press now
+
+**The knob node shall send a key only for a contact that the pilot has just moved.**
+
+- **Source:** RBP-015 of rb-platform
+
 ## High-level requirements
 
 ### RB11-HLR-ATT-010 — Nothing before the gyro offset is known
@@ -461,3 +467,48 @@ implausible reading.**
 
 No thermocouple chip has been tried on hardware.
 
+### RB11-HLR-CTL-010 — One line for each key
+
+**The knob node shall send one `$RBCMD,NAV` with an empty display name for each click of the knob, push and button press, within
+50 ms.**
+
+- **Parent:** RB11-SYS-CTL-010
+- **Source:** RBP-015-10; `components/rs_core/src/rs_knob.c`, `components/rs_core/src/rs_sentence.c`
+- **Verification:** test
+- **Derived:** no
+- **Tests:** `test_nav_sentence`, `test_each_key_is_one_line`, `test_reversed_knob`, `test_fast_turning_loses_nothing`, `test_within_50_ms`
+
+The 50 ms are up to the USB driver or the serial output. A line behind others on the serial output starts up to 0.15 s later.
+
+### RB11-HLR-CTL-020 — A bounce is not a key
+
+**The knob node shall send no line for a contact that bounces for up to 5 ms.**
+
+- **Parent:** RB11-SYS-CTL-010
+- **Source:** RBP-015-12; `components/rs_core/src/rs_knob.c`
+- **Verification:** test
+- **Derived:** no
+- **Tests:** `test_bounce_is_one_line`, `test_not_a_press`
+
+### RB11-HLR-CTL-030 — Closed at power-on is not a key
+
+**The knob node shall send no line for a contact that is closed at power-on until it has been open.**
+
+- **Parent:** RB11-SYS-CTL-010
+- **Source:** RBP-015-12; `components/rs_core/src/rs_knob.c`
+- **Verification:** test
+- **Derived:** no
+- **Tests:** `test_closed_at_power_on`
+
+### RB11-HLR-CTL-040 — No old key
+
+**The knob node shall throw away a key that the receiver has not read within 250 ms.**
+
+- **Parent:** RB11-SYS-CTL-010
+- **Source:** RBP-015-14; `components/rs_core/src/rs_knob.c`
+- **Verification:** test
+- **Derived:** no
+- **Tests:** `test_unread_port_sends_nothing_old`, `test_late_key_is_not_sent`
+
+Tested with a pretend port. **Not met by the chip's own USB buffer**: one packet of up to 64 bytes stays there until somebody reads, and
+it cannot be emptied. RB-01 is to drop the first second after it opens a port (RBP-015-24). To be seen on the bench.

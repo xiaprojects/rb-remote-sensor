@@ -27,7 +27,7 @@ add_library(helpers STATIC sim/fake_mag_bus.c sim/fixture_lines.c)
 target_include_directories(helpers PUBLIC sim)
 target_link_libraries(helpers PUBLIC rs_core)
 
-foreach(name test_nmea test_protocol test_gps test_ms4525do test_drivers test_madgwick test_ahrs test_compass test_node test_ems test_sim_flight)
+foreach(name test_nmea test_protocol test_gps test_ms4525do test_drivers test_madgwick test_ahrs test_compass test_node test_ems test_knob test_sim_flight)
   add_executable(${name} ${name}.c)
   target_compile_options(${name} PRIVATE -std=gnu17 -Wall -Wextra -Werror)
   target_compile_definitions(${name} PRIVATE RB_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
