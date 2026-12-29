@@ -210,9 +210,9 @@ RB-01 neither sends nor obeys it today: its serial inputs skip the sentence, and
 passthroughs, being allow-lists, never relay it. The plan to send it: `../roastbeef/docs/tech-debt/rbcmd-plan.md`.
 RB-01 will not refuse a command in flight, so the checks inside the node are the only ones that know the state of the aircraft.
 
-**Confirmation.** The sensor node sends each command it understands back as `$RBDIA,0,SYS,<line>`, commas as `;`. It means
-understood, not succeeded. Planned (PLAN 4.8): the engine node does it too, and the sensor node no longer confirms `TCCAL`,
-which it accepts and does not carry out.
+**Confirmation.** Each model sends every command that it carries out back as `$RBDIA,0,SYS,<line>`, commas as `;`, and says
+nothing for any other: the engine node confirms `TCCAL` and `RESET,ALL,<serial>` only, the sensor node all but `TCCAL`. It means
+understood, not succeeded: a reason for a refusal follows (host tests only, 2026-12-29).
 
 **Hello.** Both models send `$RBDSP` at the first step and then every 10 s, with or without sensors (built 2026-12-27, host tests
 only). The fields are defined in the same rb-platform page. The two `$RBDIA` texts at the start stay: an RB-01 that does not read

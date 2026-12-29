@@ -375,15 +375,17 @@ Review: configuration of ESP-IDF in `sdkconfig.defaults`. Never provoked on a bo
 
 Review: `check_sim()` runs on every image; an image with a simulator says so in `$RBDIA` at the start.
 
-### RB11-HLR-SYS-080 — Nothing received is sent back
+### RB11-HLR-SYS-080 — Nothing received is sent on but GNSS
 
-**The node shall send on only GNSS sentences with a valid checksum from its own receiver.**
+**The node shall send on, of the sentences it receives, only GNSS sentences with a valid checksum from its own receiver.**
 
 - **Parent:** RB11-SYS-SYS-030
 - **Source:** `components/rs_core/src/rs_node.c`
 - **Verification:** test
 - **Derived:** no
 - **Tests:** `test_what_is_passed_through`, `test_gnss_passthrough`, `test_usb_gnss_is_ignored_with_a_receiver`
+
+The confirmation of a command (RB11-HLR-SYS-130) repeats its text inside a `$RBDIA`: never as a sentence of its own.
 
 ### RB11-HLR-SYS-090 — Only exact commands
 
@@ -433,6 +435,18 @@ empty, at its first step and every 10 s after it.**
 
 Derived (owner, RBP-008): RB-01 needs it to offer the right commands and firmware. Review: `rs_usb_send()` asks
 `rs_sentence_flushes()` before it throws away what waits, so a hello never costs an attitude.
+
+### RB11-HLR-SYS-130 — The node confirms what it carries out
+
+**The node shall confirm, as `$RBDIA,0,SYS,<line>`, every command that its model carries out, and no other.**
+
+- **Parent:** RB11-SYS-SYS-040
+- **Source:** RBP-008-28 of rb-platform; `components/rs_core/src/rs_node.c`, `components/rs_core/src/rs_ems.c`
+- **Verification:** test
+- **Derived:** yes
+- **Tests:** `test_confirms_what_it_carries_out`, `test_received_hello_does_nothing`
+
+Derived (owner, RBP-008): RB-01 shows "no answer" for a command that is not confirmed. Confirmed means understood, not succeeded.
 
 ### RB11-HLR-EMS-010 — A lost probe empties its field
 

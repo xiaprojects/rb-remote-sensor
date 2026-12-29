@@ -143,6 +143,12 @@ void rs_ems_step(rs_ems_t *e, int64_t now_us)
     }
 }
 
+/* The other commands are the sensor node's: not confirmed, not carried out */
+static bool is_ours(const rs_cmd_t *cmd)
+{
+    return cmd->id == RS_CMD_TCCAL || cmd->id == RS_CMD_RESET_ALL;
+}
+
 static void execute(rs_ems_t *e, const rs_cmd_t *cmd)
 {
     if (cmd->id == RS_CMD_TCCAL)
@@ -151,10 +157,8 @@ static void execute(rs_ems_t *e, const rs_cmd_t *cmd)
         e->settings.offset[cmd->i[0]] = cmd->offset;
         say_calibration(e, cmd->i[0]);
     }
-    else if (cmd->id == RS_CMD_RESET_ALL)
-        defaults(&e->settings);
     else
-        return;
+        defaults(&e->settings);
     if (!e->cfg.storage.save(e->cfg.storage.ctx, &e->settings, sizeof(e->settings)))
         say_line(e, RS_ERROR, "SYS", "calibration: NOT saved");
 }
@@ -165,7 +169,9 @@ void rs_ems_receive(rs_ems_t *e, const char *data, int len)
     {
         const char *line = rs_line_push(&e->line, data[i]);
         rs_cmd_t cmd;
-        if (line != NULL && rs_cmd_parse(line, e->cfg.serial, &cmd))
-            execute(e, &cmd);
+        if (line == NULL || !rs_cmd_parse(line, e->cfg.serial, &cmd) || !is_ours(&cmd))
+            continue;
+        say_line(e, RS_INFO, "SYS", line);
+        execute(e, &cmd);
     }
 }
