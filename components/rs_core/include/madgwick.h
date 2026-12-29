@@ -16,7 +16,8 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
  * madgwick.h - the 6-axis Madgwick filter, from rb-esp 2bb67c4 main/RB/madgwick.[ch].
- * The globals became a struct; the maths is unchanged. x right wing, y nose, z up.
+ * The globals became a struct; the maths is unchanged, but for a gradient of exactly zero (#2;
+ * rb-esp #159 asks for the same there). x right wing, y nose, z up.
  */
 #ifndef MADGWICK_H
 #define MADGWICK_H

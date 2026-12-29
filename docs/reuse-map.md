@@ -12,7 +12,7 @@ rb-esp, and the reverse.
 | Source | Use | Effort | Ported at |
 |---|---|---|---|
 | `RB/RB02_AttitudeMath.[ch]` | Euler angles, smoothing, accelerometer trust, gyro calibration window | as is: pure, host tested | `2bb67c4` |
-| `RB/madgwick.[ch]` | attitude filter | small: move globals into a struct | `2bb67c4`, now a struct |
+| `RB/madgwick.[ch]` | attitude filter | small: move globals into a struct | `2bb67c4`, now a struct. Differs since #2: a zero gradient no longer drops the gyro sample; rb-esp #159 asks for the same there |
 | `Magnetometer/mag_*.c`, `RB_Mag.h`, `RB_MagRegistry.c` | 5 magnetometers and the plugin pattern | as is: pure, host tested | `2bb67c4` |
 | `RB/RB02_Compass.[ch]` | calibration fits, tilt compensation, sample gate | as is, except that unequal axes are not refused (PLAN D16) | `2bb67c4` |
 | `RB/RB02_CompassService.c`, `RB02_CompassStore.c` | compass orchestration, NVS storage | rewrite around the same logic | `2bb67c4`, as `rs_compass`, `rs_settings` |
