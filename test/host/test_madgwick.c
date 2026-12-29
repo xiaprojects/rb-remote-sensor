@@ -21,6 +21,7 @@
 #include "unity.h"
 
 #include <math.h>
+#include <stdbool.h>
 
 static madgwick_t m;
 #define q0 m.q[0]
@@ -157,8 +158,8 @@ void test_zero_accel_sample_is_ignored_without_nan(void)
 /* ---- Gyro integration ------------------------------------------------------- */
 
 /* Real accelerometers are never exactly aligned with the estimate; a tiny
- * off-axis component keeps the gradient non-zero (see the known-issue test
- * below for what happens when it is exactly zero). */
+ * off-axis component keeps the gradient non-zero (the tests below cover a
+ * gradient of exactly zero). */
 #define AX_NOISE 0.001f
 
 void test_pure_gyro_integration_when_alpha_is_one(void)
@@ -195,24 +196,64 @@ void test_gyro_only_drifts_are_pulled_back_by_accel(void)
     TEST_ASSERT_FLOAT_WITHIN(0.5f, 0.0f, roll);
 }
 
-/* ---- Known issues ------------------------------------------------------------ */
+/* ---- Gradient exactly zero ------------------------------------------------- */
 
-void test_known_issue_zero_gradient_drops_gyro_sample(void)
+/* The estimate matches the accelerometer exactly at the first sample. Only the
+ * correction may be skipped: the gyro sample must still be integrated. */
+static void turn_from_zero_gradient(float gx, float gy, float gz, float *roll, float *pitch, float *yaw)
 {
-    /* When the estimate already matches the accelerometer exactly (identity
-     * quaternion, accel == (0,0,1)) the gradient step is all zeros and the
-     * `if (norm == 0.0f) return;` guard exits BEFORE the gyro is integrated,
-     * so the rotation in this sample is lost. Only the feedback term should be
-     * skipped. Harmless with real sensor noise, but incorrect. */
+    start();
     m.alpha = 1.0f;
     for (int i = 0; i < (int)SAMPLE_HZ; i++)
-        madgwick_update(&m, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+        madgwick_update(&m, gx, gy, gz, 0.0f, 0.0f, 1.0f);
+    get_euler(roll, pitch, yaw);
+}
 
+/* Covers: rb-remote-sensor#2-10 */
+void test_zero_gradient_still_integrates_roll(void)
+{
     float roll, pitch, yaw;
-    get_euler(&roll, &pitch, &yaw);
-    if (roll == 0.0f)
-        TEST_IGNORE_MESSAGE("known issue: zero-gradient early return skips gyro integration");
-    TEST_ASSERT_FLOAT_WITHIN(0.5f, DEG(0.5f), roll);
+    turn_from_zero_gradient(0.5f, 0.0f, 0.0f, &roll, &pitch, &yaw);
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, DEG(0.5f), roll);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, pitch);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, yaw);
+}
+
+/* Covers: rb-remote-sensor#2-10 */
+void test_zero_gradient_still_integrates_pitch(void)
+{
+    float roll, pitch, yaw;
+    turn_from_zero_gradient(0.0f, 0.5f, 0.0f, &roll, &pitch, &yaw);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, roll);
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, DEG(0.5f), pitch);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, yaw);
+}
+
+/* Covers: rb-remote-sensor#2-10 */
+void test_zero_gradient_still_integrates_yaw(void)
+{
+    float roll, pitch, yaw;
+    turn_from_zero_gradient(0.0f, 0.0f, 0.5f, &roll, &pitch, &yaw);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, roll);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, pitch);
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, DEG(0.5f), yaw);
+}
+
+/* A level turn keeps the gradient at zero in every sample, here with the full
+ * correction gain. Covers: rb-remote-sensor#2-10, rb-remote-sensor#2-30 */
+void test_long_zero_gradient_run_stays_finite_and_unit_norm(void)
+{
+    bool turned = false;
+    for (int i = 0; i < 360000; i++) /* one hour */
+    {
+        madgwick_update(&m, 0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 1.0f);
+        TEST_ASSERT_TRUE(isfinite(q0) && isfinite(q1) && isfinite(q2) && isfinite(q3));
+        TEST_ASSERT_FLOAT_WITHIN(1e-4f, 1.0f, quat_norm());
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, q1);
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, q2);
+        turned |= q0 < 0.0f;
+    }
+    TEST_ASSERT_TRUE_MESSAGE(turned, "the turn was not integrated");
 }
 
 /* ---- Invariants ------------------------------------------------------------- */
@@ -237,7 +278,10 @@ int main(void)
     RUN_TEST(test_zero_accel_sample_is_ignored_without_nan);
     RUN_TEST(test_pure_gyro_integration_when_alpha_is_one);
     RUN_TEST(test_gyro_only_drifts_are_pulled_back_by_accel);
-    RUN_TEST(test_known_issue_zero_gradient_drops_gyro_sample);
+    RUN_TEST(test_zero_gradient_still_integrates_roll);
+    RUN_TEST(test_zero_gradient_still_integrates_pitch);
+    RUN_TEST(test_zero_gradient_still_integrates_yaw);
+    RUN_TEST(test_long_zero_gradient_run_stays_finite_and_unit_norm);
     RUN_TEST(test_quaternion_stays_unit_norm);
     return UNITY_END();
 }
