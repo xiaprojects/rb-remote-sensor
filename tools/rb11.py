@@ -218,7 +218,8 @@ def main():
         fresh = {n: n in last and now - last[n] < MAX_GAP_S[n] for n in FIELDS}
         if "RBCYL" in last or "RBEMS" in last:
             print(f"{now - start:6.0f}s  {ems_text(value, fresh)}  |  bad {bad}")
-            continue
+            if "RBATT" not in last and "RBAIR" not in last:
+                continue  # the flight simulator sends both
         text = f"{now - start:6.0f}s  "
         text += "attitude SILENT" if not fresh["RBATT"] else (
             f"roll {show(a['roll'])} pitch {show(a['pitch'])} g {show(a['ax'])} turn {show(a['turn'])}"
@@ -227,7 +228,9 @@ def main():
                            f"static {b['static']:.3f} inHg vs {show(b['vs'])} ft/min")
         print(text + f"  |  {gnss.text(now)}  |  bad {bad}")
     ok = bad == 0
-    model = [n for n in ("RBCYL", "RBEMS") if n in count] or ("RBATT", "RBAIR")
+    model = [n for n in FIELDS if n in count] or ("RBATT", "RBAIR")
+    if "RBCYL" not in count and "RBEMS" not in count:
+        model = ("RBATT", "RBAIR")  # a sensor node: the missing one is BAD
     for n in model:
         c, g = count.get(n, 0), gap.get(n, 0)
         good = c > 1 and g < MAX_GAP_S[n]

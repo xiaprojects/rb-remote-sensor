@@ -221,7 +221,7 @@ static void test_chip_that_lost_its_settings(void)
 static void test_implausible_values(void)
 {
     run(6);
-    static const float glitch[] = {187.4f, 192, 384, 768}; /* seen on the OAT of I-RVDX */
+    static const float glitch[] = {187.4f, 192, 384, 768}; /* seen on the OAT of the test aircraft */
     for (int i = 0; i < 4; i++)
     {
         sim.celsius[RS_EMS_OAT] = glitch[i];

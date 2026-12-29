@@ -17,7 +17,8 @@ add_library(unity STATIC unity/unity.c)
 target_include_directories(unity PUBLIC unity)
 
 file(GLOB RS_CORE_SRCS CONFIGURE_DEPENDS "${RS_CORE}/src/*.c")
-add_library(rs_core STATIC ${RS_CORE_SRCS} "${RS_CORE}/../rs_sim/src/rs_sim.c" "${RS_CORE}/../rs_sim/src/rs_sim_tc.c")
+add_library(rs_core STATIC ${RS_CORE_SRCS} "${RS_CORE}/../rs_sim/src/rs_sim.c" "${RS_CORE}/../rs_sim/src/rs_sim_tc.c"
+  "${RS_CORE}/../rs_sim/src/rs_sim_flight.c")
 target_include_directories(rs_core PUBLIC "${RS_CORE}/include" "${RS_CORE}/../rs_sim/include")
 target_compile_options(rs_core PRIVATE -std=gnu17 -Wall -Wextra -Werror)
 target_link_libraries(rs_core PUBLIC m)
@@ -26,7 +27,7 @@ add_library(helpers STATIC sim/fake_mag_bus.c sim/fixture_lines.c)
 target_include_directories(helpers PUBLIC sim)
 target_link_libraries(helpers PUBLIC rs_core)
 
-foreach(name test_nmea test_protocol test_gps test_ms4525do test_drivers test_madgwick test_ahrs test_compass test_node test_ems)
+foreach(name test_nmea test_protocol test_gps test_ms4525do test_drivers test_madgwick test_ahrs test_compass test_node test_ems test_sim_flight)
   add_executable(${name} ${name}.c)
   target_compile_options(${name} PRIVATE -std=gnu17 -Wall -Wextra -Werror)
   target_compile_definitions(${name} PRIVATE RB_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

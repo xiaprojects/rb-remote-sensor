@@ -1,4 +1,4 @@
-idf_component_register(SRCS "app_main.c" "app_ems.c" INCLUDE_DIRS "." 
+idf_component_register(SRCS "app_main.c" "app_ems.c" "app_sim.c" INCLUDE_DIRS "." 
   PRIV_REQUIRES rs_core rs_platform rs_sim esp_timer esp_hw_support esp_system log)
 
 # The template becomes BuildMachine.h in the build directory: no tracked file changes

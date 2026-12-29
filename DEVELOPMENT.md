@@ -23,7 +23,7 @@ python3 tools/trace.py
 **A whole node on your computer:**
 
 ```bash
-build/host-tests/rb11_sim              # prints a port; add --ems for the engine model
+build/host-tests/rb11_sim              # prints a port; add --ems for the engine model, --flight for a whole flight
 tools/rb11.py /dev/pts/<n>             # live values, after 5 seconds of calibration
 ```
 

@@ -86,7 +86,7 @@ the expected values.
 
 - **Open thermocouple detection is on** in the MAX31856 (CR0 `0x90` instead of `0x80`) and its status register is read. In
   rb-ems-go and rb-ems-esp32 it is off, so an open probe reads as some temperature. This may explain the OAT values
-  of 187, 192, 384 and 768 °C on I-RVDX; not proven.
+  of 187, 192, 384 and 768 °C on the test aircraft; not proven.
 - The chip is recognised by reading it, not configured.
 - Scale and offset per probe are kept (`r0`, `r0Offset`), but set by command and stored in the node, not in a file.
 
@@ -98,5 +98,5 @@ Its JSON line protocol and the `ems-link` bridge are not used: the bridge does n
 full. Those files are git-ignored in rb-esp, so they exist only on the maintainer's machine. They
 assume a screen and buttons, which a node does not have (PLAN Phase 4).
 
-Lesson from RB-01: on I-RVDX a ground compass calibration was 24 ± 11° off in flight, while the
+Lesson from RB-01: on the test aircraft a ground compass calibration was 24 ± 11° off in flight, while the
 in-flight ellipsoid fit held ±3-5°. Plan for the in-flight one.

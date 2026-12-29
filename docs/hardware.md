@@ -47,6 +47,7 @@ itself (4800 to 115200).
 | `RB-11-C3-GY91-GNSS-USB` | the master, on the USB line that carries `$RBCMD`; not sent back | with a fix |
 | `RB-11-C3-GY91-NOGNSS` | none, ignored if it arrives | never |
 | `RB-11-C3-BENCH` | none; simulated sensors, never fly it | always, simulated |
+| `RB-11-C3-SIM-BENCH` | simulated: a whole flight with GNSS and engine, never fly it ([simulator.md](simulator.md)) | with the simulated fix |
 
 The EMS model has its own images, `RB-11-C3-EMS-K9` and the simulated `RB-11-C3-EMS-BENCH`: next section.
 
@@ -95,7 +96,7 @@ wider sentence. RPM or pressures on the C3 need the decoder too.
 
 - 3.3 V logic only: C3 pins are not 5 V tolerant. The RB-02's MS4525DO is a 5 V part: check its I2C
   levels before connecting it.
-- Keep I2C short, tens of centimetres, and run the long cable as USB. On I-RVDX the I2C bus hung in
+- Keep I2C short, tens of centimetres, and run the long cable as USB. On the test aircraft the I2C bus hung in
   flight twice (2026-11-28 and 2026-12-06).
 - Magnetometer: away from the panel, engine, steel and current-carrying wires.
 - GY-91: flat, components up, the **Y axis of the MPU to the nose**, X to the right wing. Another way

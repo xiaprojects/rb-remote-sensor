@@ -35,7 +35,7 @@ typedef struct
     rs_spi_bus_t bus;
 } rs_sim_tc_t;
 
-/* EGT on MAX31855, the others on MAX31856, as on I-RVDX */
+/* EGT on MAX31855, the others on MAX31856, as on the test aircraft */
 void rs_sim_tc_init(rs_sim_tc_t *s);
 /* An engine that starts and warms up */
 void rs_sim_tc_set_time(rs_sim_tc_t *s, double t_s);

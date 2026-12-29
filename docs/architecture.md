@@ -27,10 +27,10 @@ a pure seam the first step in testing anything. Here the seam exists from the st
 structural difference from rb-esp; `../rb-ems-esp32` uses the same split.
 
 ```
-main/                       app_main.c, BuildMachine-Template-*.h
+main/                       app_main.c, app_ems.c, app_sim.c, BuildMachine-Template-*.h
 components/rs_core/         pure C
 components/rs_platform/     ESP-IDF glue
-components/rs_sim/          simulated GY-91, BENCH and tests only
+components/rs_sim/          simulated GY-91, thermocouples and flight, BENCH and tests only
 test/host/                  CMake + Unity, scripted I2C bus, fixtures, rb11_sim (a node on the PC)
 tools/rb11.py               PC monitor and command sender
 BuildMachine.sh             builds templates into merged images

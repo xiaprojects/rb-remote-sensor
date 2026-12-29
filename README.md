@@ -36,13 +36,14 @@ Attitude filter, calibration and several drivers come from the RB-02 firmware,
 ## Build
 
 With ESP-IDF v5.5.5 activated, `./BuildMachine.sh` writes images to `build/RB-11-<version>/`. Flash one at
-offset `0x0`. The `BENCH` image needs no sensor: it sends simulated data.
+offset `0x0`. The `BENCH` images need no sensor: they send simulated data. `RB-11-C3-SIM-BENCH`
+is a whole [simulated flight](docs/simulator.md), to test what reads an RB-11.
 
 ## Try it on a PC, without hardware
 
 ```sh
 cmake -S test/host -B build/host-tests && cmake --build build/host-tests
-build/host-tests/rb11_sim                      # (--ems: the EMS model) prints the port of a simulated RB-11
+build/host-tests/rb11_sim                      # (--ems: the EMS model, --flight: a whole flight) prints the port of a simulated RB-11
 tools/rb11.py /dev/pts/N                       # live values; silent for the first 5 s, the gyro calibration
 tools/rb11.py /dev/pts/N --send MAGCAL,GROUND  # the compass value appears when it is calibrated
 ```

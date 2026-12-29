@@ -5,6 +5,7 @@
 | calibrate the compass and connect the node to an RB-01, step by step | [Calibration tutorial](calibration.md) |
 | fit a node in an aircraft | [Installation](installation.md) |
 | know what each sentence and command means | [Protocol](protocol.md) |
+| test RB-01 or another device without sensors | [Flight simulator](simulator.md) |
 | choose and wire the chips | [Hardware](hardware.md) |
 | understand or change the firmware | [Architecture](architecture.md), [Code reuse map](reuse-map.md) |
 | know the requirements, the hazards and what is missing for certification | [Certification](certification/README.md) |

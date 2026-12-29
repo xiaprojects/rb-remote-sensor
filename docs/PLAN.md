@@ -4,10 +4,10 @@
 
 | | |
 |---|---|
-| Updated | 2026-12-27 |
+| Updated | 2026-12-28 |
 | Restore point | [RESTORE-POINT.md](RESTORE-POINT.md), the first commit |
 | EMS model | started: nine type K probes, Phase 9. Builds and host tests only; no chip tried. RB-01 reads `$RBEMS`/`$RBCYL` and `$RBDIA` in the owner's uncommitted roastbeef changes (9.4, 2026-12-23), not tried with a node |
-| Done | all the software of Phases 0-6 that needs no hardware: GPS, in-flight compass calibration, pitot, four IMUs, three barometers. Host tests pass plain and sanitized, all six C3 images build, the PC sample runs end to end |
+| Done | all the software of Phases 0-6 that needs no hardware: GPS, in-flight compass calibration, pitot, four IMUs, three barometers. Host tests pass plain and sanitized, all seven C3 images build, the PC sample runs end to end |
 | Current phase | the `GNSS-USB` sample works on the bench and with RB-01 (owner, 2026-12-20) |
 | **Next step** | the signs by hand and a calibration in the aircraft (4.6) |
 | Certification | requirements, hazards and open points drafted 2026-12-20: [certification/](certification/README.md). To be reviewed |
@@ -23,7 +23,8 @@
 | Ninth hardware run | 2026-12-20, same board, image with D16 and the field before a calibration. Fields 13-15 sent from 84 s on (1497 sentences, length 50.0 µT, field 16 always empty). Third `MAGCAL,GROUND`: `LOW COVERAGE` after 241 s. Coverage was too low when it ended, most likely with its 600 samples used up: one is stored for every 3% the field moves, about two and a half circles of movement in all, so turning the board all ways uses them up. D16 not exercised. `no roll and pitch without GNSS` came and went with a 3D fix: D17 |
 | Tenth hardware run | 2026-12-20, same board, image with D17. Roll and pitch never blank once shown (743 sentences, then 713 in the calibration). **Fifth `MAGCAL,GROUND`: OK**, residual 1.35%, 44 s, 24 of 24 sectors, one circle each way at about 30 degrees; half axes 33.1 30.8 34.5, centre -3.7 24.4 -20.7 uT. Field 16 filled 0.1 s later. The axes differ by 1.12 only, so D16 was not needed: the `IMPLAUSIBLE` of the eighth run is not explained. The field is weaker than the 47 uT or so expected in Italy, perhaps steel indoors. After a reset the settings were loaded and field 16 was filled. At rest the heading moved between 4.8 and 7.6 degrees. **Validated by the owner the same day: heading against an external certified compass, very good; and with RB-01, all functions working** |
 | Eleventh hardware run | 2026-12-20, image `920e96ccf026` with the calibration commands. The calibration survived the update from settings version 2. Dump, `MAGCAL,RESET`, restore: the same text and the heading back. Axes turned by half a turn: roll and pitch reversed, heading 180 degrees away; then restored. Two resets over USB: the same dump, heading within 2 degrees, roll and pitch within 1 degree; all three back 12.7 s after the reset with the board still, 22.2 s when it moved during the gyro calibration. The node's roll and pitch stayed within about 0.3 degrees of the accelerometer. Not a real power-off |
-| Remote commands (RBP-008) | the hello `$RBDSP` is built in both models (4.9): host tests and all six C3 images, **not tried on a board or with RB-01**. The corrected confirmations (4.8) are not started |
+| Twelfth hardware run | 2026-12-28, a bare ESP32-C3 rev 1.1 with an empty flash, new image `RB-11-C3-SIM-BENCH` (2.7). A whole circuit, 754 s, no bad line: `$RBATT` 10.0 Hz, `$RBAIR` 2.0 Hz, `$GNRMC` 5.0 Hz, `$RBCYL` and `$RBEMS` 1.0 Hz. In flight roll within 1.0 degree of the simulated flight, pitch 0.5, compass 5.7. Every command of both models confirmed, but `IASZERO` and the filters were not checked beyond that. Loop 9 ms of 50; **397 ms once, for the fit of a compass swing**: a gap of 0.49 s in `$RBATT`, on the ground, also on a real node. A second run: `MAGCAL,START` after take-off ended OK 232 s later, residual 0.23%, during the second full turn. Not tried with RB-01 |
+| Remote commands (RBP-008) | the hello `$RBDSP` is built in both models (4.9): host tests and all C3 images. Seen on a board 2026-12-28, but from the simulator, which puts both groups in it; **not from a real node, nor with RB-01**. The corrected confirmations (4.8) are not started |
 | Not verified | the hello on hardware; a real power-off; the udev rule of the tutorial; the GPS port; every other sensor |
 
 **To resume:** read this block, then the first unticked step. Tick a step only when its check has
@@ -102,6 +103,10 @@ never produces a sample.
       RTS off, or the chip resets (seen on the RB-09).
 - [ ] 2.5 **[roastbeef]** the owner adds a udev rule giving the node a stable name, so RB-01
       stops taking `303a:1001` for a GPS ([protocol.md](protocol.md#connecting-to-rb-01)).
+- [x] 2.7 Flight simulator `RB-11-C3-SIM-BENCH` (owner, 2026-12-28; [simulator.md](simulator.md)): both nodes on one line over a simulated
+      circuit, with GNSS and engine, and the commands of both. Also `rb11_sim --flight`. Host tests, and run on a board.
+- [ ] 2.8 **To look at:** with one fix a second, in the simulation, roll was up to 12 degrees late while a turn of 25 degrees of bank began or
+      ended in 4 s; under 1 degree with five fixes a second and 8 s. A real receiver at 1 Hz should do the same: check in flight, or set it to 5 Hz.
 - [ ] 2.6 **[hardware]** SIM node on a bench RB-01: source becomes `RB-SERIAL`, and goes away within
       1 s of unplugging.
 

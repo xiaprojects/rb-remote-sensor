@@ -19,7 +19,7 @@
  * heading source and the NVS tests (rs_settings has its own), and with the
  * AK8963 tests adapted: here the MPU-9250 driver opens the bypass.
  *
- * Fixtures: three RB-01 flights of I-RVDX (QMC5883P on a GY-85, chip frame,
+ * Fixtures: three RB-01 flights of the test aircraft (QMC5883P on a GY-85, chip frame,
  * about mG, 1 Hz rows of a 20 Hz 7/8 EWMA), with the heading RB-01 computes for
  * each row (ref_heading_deg, common.HeadingFromMagQ).
  */
@@ -102,7 +102,7 @@ static int load_fixture(const char *name, MagRow *out, int max)
     return n;
 }
 
-/* I-RVDX calibration "A" (plan section 5): envelope X [-487, 349], Y [-310, 683],
+/* test aircraft calibration "A" (plan section 5): envelope X [-487, 349], Y [-310, 683],
  * Z [-637, 377] mG, offset -4 deg, chip -> body FRD = diag(1, -1, -1) R */
 static const float envMin[3] = {-487, -310, -637};
 static const float envMax[3] = {349, 683, 377};
@@ -111,7 +111,7 @@ static const float rvdxR[3][3] = {
     {0.997775f, 0.032908f, -0.057976f},
     {0.045792f, 0.293704f, 0.954799f},
 };
-#define RVDX_OFFSET (-4.0f)
+#define REF_OFFSET (-4.0f)
 /* Local variation at LIRZ, east */
 #define LIRZ_VARIATION 3.8f
 
@@ -226,7 +226,7 @@ static float worst_heading_error(const RB02_CompassCal *cal, const RB02_CompassC
     return worst;
 }
 
-/* The I-RVDX field in uT, for synthetic flights */
+/* The test aircraft field in uT, for synthetic flights */
 static RB02_CompassCal truth_cal(void)
 {
     RB02_CompassCal c = rvdx_cal(0.1f);
@@ -258,7 +258,7 @@ static void golden_file(const char *name, int expectedRows)
     int worstRow = 0;
     for (int i = 0; i < n; i++)
     {
-        float h = RB02_Compass_HeadingFromRaw(&cal, m, RVDX_OFFSET, rows[i].pitch, rows[i].roll, rows[i].m);
+        float h = RB02_Compass_HeadingFromRaw(&cal, m, REF_OFFSET, rows[i].pitch, rows[i].roll, rows[i].m);
         float e = fabsf(RB02_Compass_DiffDeg(h, rows[i].ref));
         if (e > worst)
         {
@@ -403,7 +403,7 @@ static float fitBuf[MAX_ROWS][3];
 static void test_fit_recovers_the_calibration_from_two_turns(void)
 {
     /* The procedure in the manual: 360 left and right at 30 of bank, +-10 of
-     * pitch, on the I-RVDX field with QMC5883P-like noise */
+     * pitch, on the test aircraft field with QMC5883P-like noise */
     RB02_CompassCal truth = truth_cal();
     float m[3][3];
     rvdx_mount(m);
@@ -486,7 +486,7 @@ static void cruise_stats(const RB02_CompassCal *cal, float unit, float *mean, fl
         if (fabsf(rows[i].roll) >= 3 || fabsf(rows[i].turnRate) >= 0.5f || rows[i].gsKt <= 60)
             continue;
         float raw[3] = {rows[i].m[0] * unit, rows[i].m[1] * unit, rows[i].m[2] * unit};
-        float h = RB02_Compass_HeadingFromRaw(cal, m, RVDX_OFFSET, rows[i].pitch, rows[i].roll, raw);
+        float h = RB02_Compass_HeadingFromRaw(cal, m, REF_OFFSET, rows[i].pitch, rows[i].roll, raw);
         double e = RB02_Compass_DiffDeg(h, rows[i].track - LIRZ_VARIATION);
         s += e;
         s2 += e * e;
@@ -501,7 +501,7 @@ static void test_fit_on_real_flight_keeps_cruise_against_track(void)
 {
     /* Fitted on leg 1 (cruise and some turns, not the procedure), checked on
      * leg 2's level cruise against the GPS track: within 2 deg of what the
-     * I-RVDX calibration gives on the same rows. The track comparison includes
+     * test aircraft calibration gives on the same rows. The track comparison includes
      * the wind crab: plausibility, not truth. */
     int n = load_fixture("mag_20261114_leg1.csv", rows, MAX_ROWS);
     int k = 0;
@@ -522,7 +522,7 @@ static void test_fit_on_real_flight_keeps_cruise_against_track(void)
     cruise_stats(&fit, 0.1f, &mf, &sf, &cf);
     cruise_stats(&env, 0.1f, &me, &se, &ce);
     if (verbose())
-        printf("leg2 cruise (%d rows): fit on leg1 %.1f +- %.1f, I-RVDX cal %.1f +- %.1f (plan: -0.4 +- 5.2); "
+        printf("leg2 cruise (%d rows): fit on leg1 %.1f +- %.1f, the test aircraft cal %.1f +- %.1f (plan: -0.4 +- 5.2); "
                "fit residual %.2f%%\n",
                cf, mf, sf, me, se, residual);
     TEST_ASSERT_FLOAT_WITHIN(2.0f, me, mf);
@@ -1680,7 +1680,7 @@ static void test_clean_flights_replay_without_drops(void)
         RB02_CompassCal cal = rvdx_cal(1.0f);
         RB02_Compass_SetCalibration(&c, &cal);
         rvdx_mount(c.mount);
-        c.headingOffset = RVDX_OFFSET;
+        c.headingOffset = REF_OFFSET;
         uint32_t invalid = 0;
         for (int i = 0; i + 1 < n; i++)
             for (int s = 0; s < 20; s++)
@@ -1714,7 +1714,7 @@ static void test_not_calibrated_is_never_valid(void)
 }
 
 /*
- * 2026-11-28, 12:10-12:13:25Z: I2C corruption on I-RVDX, one-second heading
+ * 2026-11-28, 12:10-12:13:25Z: I2C corruption on the test aircraft, one-second heading
  * jumps of 15-43 deg in level flight. The fixture is the 1 Hz output of a 20 Hz
  * 7/8 EWMA, so a bad row is a corrupted raw sample seen through the EWMA: the
  * row is off its neighbours by D, and the raw sample was off by 8 D (the
@@ -1794,7 +1794,7 @@ static float replay_spikes(bool gate, int *spikeRows, uint32_t *drops, char *fro
     rvdx_mount(m);
     memcpy(dirty.mount, m, sizeof(m));
     memcpy(ref.mount, m, sizeof(m));
-    dirty.headingOffset = ref.headingOffset = RVDX_OFFSET;
+    dirty.headingOffset = ref.headingOffset = REF_OFFSET;
 
     float worst = 0;
     int byBand = 0, byJump = 0;
@@ -1828,7 +1828,7 @@ static float replay_spikes(bool gate, int *spikeRows, uint32_t *drops, char *fro
             else
             {
                 /* the same smoothing, no gate */
-                float h = RB02_Compass_HeadingFromRaw(&cal, m, RVDX_OFFSET, pitch, roll, bad);
+                float h = RB02_Compass_HeadingFromRaw(&cal, m, REF_OFFSET, pitch, roll, bad);
                 dirty.heading = dirty.haveHeading ? RB02_Compass_Smooth(dirty.heading, h, dirty.smoothAlpha) : h;
                 dirty.haveHeading = true;
                 dirty.valid = true;

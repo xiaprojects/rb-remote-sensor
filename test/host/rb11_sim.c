@@ -24,6 +24,9 @@
  * does not use it.
  *
  * rb11_sim --ems is the EMS model: nine simulated thermocouples.
+ *
+ * rb11_sim --flight is the RB-11-C3-SIM-BENCH image: a simulated flight with attitude, air
+ * data, GNSS and engine, and the commands of both models.
  */
 #define _GNU_SOURCE
 #include <fcntl.h>
@@ -37,6 +40,7 @@
 #include "rs_node.h"
 #include "rs_sentence.h"
 #include "rs_sim.h"
+#include "rs_sim_flight.h"
 #include "rs_sim_tc.h"
 
 static int fd;
@@ -122,6 +126,32 @@ static void run_ems(void)
     }
 }
 
+static void run_flight(void)
+{
+    static rs_sim_flight_t flight;
+    const rs_sim_flight_config_t cfg = {.send = on_send, .log = on_log, .storage = {load, save, NULL},
+                                        .ems_storage = {load_none, save_none, NULL}, .serial = "000000000000",
+                                        .id = {.version = "sim"}};
+    rs_sim_flight_init(&flight, &cfg);
+    struct timespec next;
+    clock_gettime(CLOCK_MONOTONIC, &next);
+    for (int64_t us = 50000;; us += 50000)
+    {
+        next.tv_nsec += 50000000;
+        if (next.tv_nsec >= 1000000000)
+        {
+            next.tv_nsec -= 1000000000;
+            next.tv_sec++;
+        }
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
+        char rx[64];
+        ssize_t n;
+        while ((n = read(fd, rx, sizeof(rx))) > 0)
+            rs_sim_flight_receive(&flight, rx, (int)n);
+        rs_sim_flight_step(&flight, us);
+    }
+}
+
 int main(int argc, char **argv)
 {
     static rs_node_t node;
@@ -143,6 +173,8 @@ int main(int argc, char **argv)
     fflush(stdout);
     if (argc > 1 && strcmp(argv[1], "--ems") == 0)
         run_ems();
+    if (argc > 1 && strcmp(argv[1], "--flight") == 0)
+        run_flight();
 
     rs_sim_init(&sim, NULL);
     const rs_node_config_t cfg = {.gnss = RS_GNSS_BENCH, .bus = &sim.bus, .storage = {load, save, NULL}, .send = on_send, .log = on_log,
