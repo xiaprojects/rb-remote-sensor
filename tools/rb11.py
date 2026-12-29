@@ -39,6 +39,7 @@ AIR = ("static", "qnh", "oat", "vs", "ias", "wind", "winddir")
 CYL = ("cht1", "cht2", "cht3", "cht4", "egt1", "egt2", "egt3", "egt4")  # the EMS model
 EMS = ("rpm", "map", "oilt", "oilp", "coolant", "oat", "fuelp", "fuel1", "fuel2", "volt")
 FIELDS = {"RBATT": ATT, "RBAIR": AIR, "RBCYL": CYL, "RBEMS": EMS}
+KEYS = ("UP", "DOWN", "PUSH", "A", "B", "C", "D")  # of $RBCMD,NAV
 LEVELS = {"0": "info", "1": "WARNING", "2": "ERROR"}  # of $RBDIA
 # RB-01 drops the source after the first two; the others are our own limit
 MAX_GAP_S = {"RBATT": 1.0, "RBAIR": 2.0, "RBCYL": 3.0, "RBEMS": 3.0}
@@ -63,6 +64,10 @@ def parse(line):
         if len(values) != 3 or values[0] not in LEVELS:
             raise ValueError(line)
         return name, values
+    if name == "RBCMD":  # a knob node; the others send none
+        if len(values) != 3 or values[0] != "NAV" or values[2] not in KEYS:
+            raise ValueError(line)
+        return name, values
     if name == "RBDSP":
         if len(values) < 18:  # fields are only added at the end
             raise ValueError(line)
@@ -75,6 +80,11 @@ def parse(line):
 
 def is_gnss(name):
     return len(name) == 5 and (name[0] == "G" or name[:2] in ("BD", "QZ"))
+
+
+def is_knob(hello):
+    """hello: the values of $RBDSP without the uptime. A knob node obeys no command: groups 0."""
+    return hello is not None and hello[14] == "0"
 
 
 class Gnss:
@@ -175,6 +185,7 @@ def main():
     count, last, gap, value = {}, {}, {}, {}
     gnss = Gnss()
     hello = None
+    keys = 0
     bad, buf, shown, first = 0, b"", start, True
     while args.seconds is None or time.monotonic() - start < args.seconds:
         if select.select([fd], [], [], 0.2)[0]:
@@ -200,6 +211,10 @@ def main():
             if name == "RBDIA":
                 print(f"   {LEVELS[values[0]]} {values[1]}: {values[2]}")
                 continue
+            if name == "RBCMD":
+                keys += 1
+                print(f"{now - start:6.1f}s  key {values[2]}")
+                continue
             if name == "RBDSP":
                 who = [v for i, v in enumerate(values) if i != 7]  # all but the uptime
                 if who != hello:
@@ -214,6 +229,8 @@ def main():
         if now - shown < 1:
             continue
         shown = now
+        if is_knob(hello):
+            continue  # it sends keys only
         a, b = value.get("RBATT"), value.get("RBAIR")
         fresh = {n: n in last and now - last[n] < MAX_GAP_S[n] for n in FIELDS}
         if "RBCYL" in last or "RBEMS" in last:
@@ -228,6 +245,9 @@ def main():
                            f"static {b['static']:.3f} inHg vs {show(b['vs'])} ft/min")
         print(text + f"  |  {gnss.text(now)}  |  bad {bad}")
     ok = bad == 0
+    if is_knob(hello):
+        print(f"keys: {keys}, bad lines: {bad}")
+        return 0 if ok else 1
     model = [n for n in FIELDS if n in count] or ("RBATT", "RBAIR")
     if "RBCYL" not in count and "RBEMS" not in count:
         model = ("RBATT", "RBAIR")  # a sensor node: the missing one is BAD

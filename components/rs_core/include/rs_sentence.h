@@ -15,7 +15,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
- * rs_sentence.h - $RBATT, $RBAIR, the EMS sentences, $RBDIA and $RBDSP.
+ * rs_sentence.h - $RBATT, $RBAIR, the EMS sentences, $RBDIA, $RBDSP and $RBCMD,NAV.
  *
  * Formats of rb-esp 2bb67c4 main/RB/RB09_Slave.c, with the fields a node has no
  * source for left empty. docs/protocol.md lists them.
@@ -63,6 +63,7 @@ typedef struct
 #define RS_CMD_GROUPS_SENSOR 0x2AF0
 #define RS_CMD_GROUP_GPSPORT 0x0100 /* and this with a GPS port of its own */
 #define RS_CMD_GROUPS_EMS 0x3000
+#define RS_CMD_GROUPS_KNOB 0 /* it obeys nothing */
 
 /* What the build and the boot know. NULL: unknown, the field is empty. */
 typedef struct
@@ -72,6 +73,19 @@ typedef struct
     const char *chip;
     int reset_reason;
 } rs_identity_t;
+
+/* The keys of a knob node, rb-platform docs/display-control/interfaces.md part A */
+typedef enum
+{
+    RS_KEY_UP = 0, /* knob, a step to the left */
+    RS_KEY_DOWN,   /* to the right */
+    RS_KEY_PUSH,
+    RS_KEY_A,
+    RS_KEY_B,
+    RS_KEY_C,
+    RS_KEY_D,
+    RS_KEYS
+} rs_key_t;
 
 /* The whole sentence with checksum and CR LF. Returns its length, or 0 and an
  * empty buffer if a value is not finite or out of RB-01's range, or size is
@@ -91,6 +105,8 @@ int rs_sentence_message(char *buf, size_t size, rs_level_t level, const char *co
  * never changed or cut: a part of an image name could name another firmware. */
 int rs_sentence_hello(char *buf, size_t size, const rs_identity_t *id, const char *serial, uint32_t uptime_s,
                       uint16_t groups);
+/* $RBCMD,NAV with an empty display name: the node does not know the displays. 0 for no key. */
+int rs_sentence_nav(char *buf, size_t size, rs_key_t key);
 /* Whether a sentence that does not fit in the USB buffer may throw away all that waits there.
  * Only for sensor data: a GNSS sentence, a message or a hello never costs an attitude. */
 bool rs_sentence_flushes(const char *sentence);

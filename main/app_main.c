@@ -19,7 +19,7 @@
  * $RBDIA, and ESP_LOGx is compiled out (sdkconfig.defaults).
  */
 #include "BuildMachine.h"
-#if !defined(RS_EMS_SELECT) && !defined(RS_SIM_FLIGHT) /* they have their own: app_ems.c, app_sim.c */
+#if !defined(RS_EMS_SELECT) && !defined(RS_SIM_FLIGHT) && !defined(RS_KNOB_PINS) /* app_ems.c, app_sim.c, app_knob.c */
 #include <stdio.h>
 
 #include "esp_mac.h"

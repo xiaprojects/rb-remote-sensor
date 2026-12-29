@@ -111,6 +111,26 @@ Beside `$RBDIA` and `$RBDSP` an EMS node sends nothing else, and takes only `TCC
   100 °C. Absolute, stored, 1 and 0 until set ([installation.md](installation.md#6-ems-model-calibrate-the-probes)).
   `TCCAL` is new here, not yet in rb-esp's command document.
 
+## `$RBCMD,NAV` (knob model)
+
+```
+$RBCMD,NAV,,<key>*hh     UP, DOWN, PUSH, A, B, C or D
+```
+
+One line for each click of the knob and each press, to move the page of a display. The reference, with what each key does on
+an RB-01 and an RB-02, is rb-platform
+[docs/display-control/interfaces.md](https://github.com/xiaprojects/rb-platform/blob/main/docs/display-control/interfaces.md) (RBP-015).
+Built 2026-12-29, host tests only: no board, no RB-01 and no RB-02 has been tried with it.
+
+- `UP` is a click to the left, `DOWN` to the right. The display name is always empty: the node does not know the displays.
+- A button sends its line when it closes, once, and nothing while it is held. One that is closed at power-on sends nothing until it
+  has been open. A contact counts when it has been steady for more than 5 ms.
+- **Old presses are thrown away**: what the master has not read after 0.2 s. With one exception: a packet of up to 64 bytes stays in the
+  chip's own USB buffer, which cannot be emptied: when a port is opened, up to three old lines can still come. RB-01 is to drop
+  what arrives in the first second after it opens a port.
+- The same line goes to the serial output, which carries nothing else ([hardware.md](hardware.md#knob-model-one-knob-and-four-buttons)).
+- On USB there are also `$RBDIA` and `$RBDSP`, with command groups `0`: the node obeys nothing and does not read USB.
+
 ## GNSS passthrough
 
 Every sentence of the GPS receiver with a good checksum is sent on **unchanged**: RMC, GGA, GSA, GSV, TXT and the
@@ -214,7 +234,7 @@ RB-01 will not refuse a command in flight, so the checks inside the node are the
 nothing for any other: the engine node confirms `TCCAL` and `RESET,ALL,<serial>` only, the sensor node all but `TCCAL`. It means
 understood, not succeeded: a reason for a refusal follows (host tests only, 2026-12-29).
 
-**Hello.** Both models send `$RBDSP` at the first step and then every 10 s, with or without sensors (built 2026-12-27, host tests
+**Hello.** All models send `$RBDSP` at the first step and then every 10 s, with or without sensors (built 2026-12-27, host tests
 only). The fields are defined in the same rb-platform page. The two `$RBDIA` texts at the start stay: an RB-01 that does not read
 the hello has only them.
 
@@ -231,7 +251,7 @@ $RBDSP,11,,1.0,,A1B2C3D4E5F7,,,120,1,,,,,,1,3000,esp32c3,RB-11-C3-EMS-K9*37
 | 8 | uptime (s) | time of the step |
 | 9 | reset reason | the number of ESP-IDF's `esp_reset_reason()` |
 | 15 | protocol version | 1 |
-| 16 | command groups, hexadecimal | sensor node `2BF0` with a GPS port of its own, `2AF0` without; engine node `3000` |
+| 16 | command groups, hexadecimal | sensor node `2BF0` with a GPS port of its own, `2AF0` without; engine node `3000`; knob node `0` |
 | 17 | chip | `CONFIG_IDF_TARGET` |
 | 18 | image name | `RS_TEMPLATE_NAME`: the released file name without its version |
 
