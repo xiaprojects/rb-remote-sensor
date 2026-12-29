@@ -34,6 +34,7 @@ static char cyl[100], oat[100];
 static int cyl_count, oat_count;
 static char hello[RS_SENTENCE_MAX];
 static int hello_count;
+static char said[4096]; /* what the node logged, a line each */
 
 static rs_ems_settings_t stored;
 static bool have_stored;
@@ -75,12 +76,19 @@ static void on_send(void *ctx, const char *s, int len)
     *(is_cyl ? &cyl_count : &oat_count) += 1;
 }
 
+static void on_log(void *ctx, rs_level_t level, const char *component, const char *line)
+{
+    (void)ctx;
+    size_t used = strlen(said);
+    snprintf(said + used, sizeof(said) - used, "%d,%s,%s\n", (int)level, component, line);
+}
+
 static void boot(uint16_t fitted)
 {
-    const rs_ems_config_t cfg = {.spi = sim.bus, .fitted = fitted, .send = on_send, .storage = {load, save, NULL}, .serial = "F412FA9C1E20",
+    const rs_ems_config_t cfg = {.spi = sim.bus, .fitted = fitted, .send = on_send, .log = on_log, .storage = {load, save, NULL}, .serial = "F412FA9C1E20",
                                  .id = {.version = "1.0", .image = "RB-11-C3-EMS-K9", .chip = "esp32c3", .reset_reason = 1}};
     rs_ems_init(&ems, &cfg);
-    cyl[0] = oat[0] = '\0';
+    cyl[0] = oat[0] = said[0] = '\0';
     cyl_count = oat_count = hello_count = 0;
 }
 
@@ -286,6 +294,26 @@ static void test_calibration(void)
     TEST_ASSERT_EQUAL_STRING("$RBCYL,181,182,183,184,701,712,723,734", cyl);
 }
 
+/* Only what this model carries out: the other commands are the sensor node's.
+ * Covers: RBP-008-28 */
+static void test_confirms_what_it_carries_out(void)
+{
+    said[0] = '\0';
+    command("$RBCMD,TCCAL,EGT1,0.93,0");
+    TEST_ASSERT_EQUAL_STRING("0,SYS,$RBCMD,TCCAL,EGT1,0.93,0*40\n0,EGT1,scale 0.9300 offset 0.00\n", said);
+    said[0] = '\0';
+    command("$RBCMD,RESET,ALL,F412FA9C1E20");
+    TEST_ASSERT_EQUAL_INT(0, strncmp(said, "0,SYS,$RBCMD,RESET,ALL,F412FA9C1E20*", 36));
+    TEST_ASSERT_EQUAL_PTR(strchr(said, '\n'), strrchr(said, '\n')); /* once */
+
+    said[0] = '\0';
+    static const char *const others[] = {"$RBCMD,CAGE", "$RBCMD,CALIBRATION", "$RBCMD,MAGCAL,GROUND", "$RBCMD,PANEL,0,5,0",
+                                         "$RBCMD,TCCAL,EGT5,1,0", "$RBCMD,RESET,ALL,000000000000"};
+    for (unsigned i = 0; i < sizeof(others) / sizeof(others[0]); i++)
+        command(others[i]);
+    TEST_ASSERT_EQUAL_STRING("", said);
+}
+
 /* Whatever comes back on the line, no value without a chip behind it */
 static bool garbage(void *ctx, int probe, int mode, const uint8_t *tx, uint8_t *rx, int len)
 {
@@ -334,8 +362,10 @@ static void test_hello(void)
         TEST_ASSERT_EQUAL_STRING_LEN("$RBDSP,11,,1.0,,F412FA9C1E20,,,120,1,,,,,,1,3000,esp32c3,RB-11-C3-EMS-K9*", hello,
                                      strlen(hello) - 2);
         saves = hello_count = 0;
+        said[0] = '\0';
         command("$RBDSP,11,,1.0,,A1B2C3D4E5F7,,,120,1,,,,,,1,3000,esp32c3,RB-11-C3-EMS-K9");
         TEST_ASSERT_EQUAL_INT(0, saves + hello_count);
+        TEST_ASSERT_EQUAL_STRING("", said);
     }
 }
 
@@ -350,6 +380,7 @@ int main(void)
     RUN_TEST(test_chip_that_lost_its_settings);
     RUN_TEST(test_implausible_values);
     RUN_TEST(test_calibration);
+    RUN_TEST(test_confirms_what_it_carries_out);
     RUN_TEST(test_stuck_line);
     RUN_TEST(test_hello);
     return UNITY_END();

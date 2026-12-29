@@ -543,8 +543,6 @@ static void execute(rs_node_t *n, const rs_cmd_t *cmd)
         if (!write_axes(n, cmd))
             return;
         break;
-    case RS_CMD_TCCAL: /* the EMS model's */
-        return;
     default:
     {
         rs_compass_attitude_t att = compass_attitude(n, rs_ahrs_valid(&n->ahrs));
@@ -580,7 +578,7 @@ void rs_node_receive(rs_node_t *n, const char *data, int len)
         rs_cmd_t cmd;
         if (line != NULL && n->cfg.gnss == RS_GNSS_USB && rs_nmea_valid(line) && is_gnss(line))
             rs_gps_line(&n->gps, line, (uint32_t)(n->now_us / 1000));
-        if (line == NULL || !rs_cmd_parse(line, n->cfg.serial, &cmd))
+        if (line == NULL || !rs_cmd_parse(line, n->cfg.serial, &cmd) || cmd.id == RS_CMD_TCCAL) /* the EMS model's */
             continue;
         say(n, RS_INFO, "SYS", line);
         execute(n, &cmd);

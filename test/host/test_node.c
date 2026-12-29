@@ -1337,6 +1337,34 @@ static void test_hello(void)
     }
 }
 
+/* Understood, also when it is then refused. TCCAL is the engine node's: not a word.
+ * Covers: RBP-008-28 */
+static void test_confirms_what_it_carries_out(void)
+{
+    static const char *const own[] = {
+        "CAGE", "CALIBRATION", "MAGALIGN", "IASZERO", "MAGCAL,START", "MAGCAL,GROUND", "MAGCAL,LEVEL", "MAGCAL,ACCEPT",
+        "MAGCAL,CANCEL", "MAGCAL,RESET", "MAGSWING,START", "MAGSWING,MARK", "MAGMOUNT,3", "MAGFILT,7", "MAGOFS,20",
+        "MAGVAR,3", "MAGDIP,61", "BAROADJ,100", "IASFILT,5", "GPSCOMP,1", "ATTRATE,10", "GPSBAUD,38400", "PANEL,0,5,0",
+        "FILT,2,4,5", "MAG,CALIBRATION=12.00;-8.00;20.00;48.00;46.00;51.00;0", "AXIS,CALIBRATION=1;2;3;2;1;-3;0.00;0.00",
+        "RESET,ALL,F412FA9C1E20"};
+    run(1);
+    for (unsigned i = 0; i < sizeof(own) / sizeof(own[0]); i++)
+    {
+        char body[80], want[96];
+        snprintf(body, sizeof(body), "$RBCMD,%s", own[i]);
+        int n = snprintf(want, sizeof(want), "0,SYS,%s*%02X\n", body, rs_nmea_checksum(body));
+        said[0] = '\0';
+        command(body);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, strncmp(said, want, (size_t)n), own[i]); /* first, then what it did */
+        TEST_ASSERT_NULL_MESSAGE(strstr(said + n, "$RBCMD"), own[i]);             /* once */
+    }
+    said[0] = '\0';
+    saves = 0;
+    command("$RBCMD,TCCAL,EGT1,0.93,0");
+    TEST_ASSERT_EQUAL_STRING("", said);
+    TEST_ASSERT_EQUAL_INT(0, saves);
+}
+
 /* The hello of another device, or its own coming back */
 static void test_received_hello_does_nothing(void)
 {
@@ -1387,6 +1415,7 @@ int main(void)
     RUN_TEST(test_usb_gnss_is_ignored_with_a_receiver);
     RUN_TEST(test_no_gnss_has_no_roll_and_pitch);
     RUN_TEST(test_hello);
+    RUN_TEST(test_confirms_what_it_carries_out);
     RUN_TEST(test_received_hello_does_nothing);
     return UNITY_END();
 }

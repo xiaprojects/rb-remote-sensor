@@ -46,7 +46,8 @@ A left-hand circuit from a runway to the north, 12 min 18 s, then again without 
 
 ## Commands
 
-Every `$RBCMD` of [protocol.md](protocol.md#input-to-the-node-rbcmd), of both models, is obeyed and confirmed as there. Where the flight matters:
+Every `$RBCMD` of [protocol.md](protocol.md#input-to-the-node-rbcmd), of both models, is obeyed and confirmed as there; `RESET,ALL` twice,
+once by each of the two nodes inside. Where the flight matters:
 
 | Command | When | Result |
 |---|---|---|
