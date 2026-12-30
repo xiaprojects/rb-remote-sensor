@@ -13,8 +13,8 @@ RB-01's own file set is `docs/certification/` in [roastbeef](https://github.com/
 ## Scope
 
 The sensor node: an ESP32-C3 with IMU, magnetometer and barometer, images `GNSS-USB` and `GNSS-TTL`, as a **backup source** of one RB-01. `NOGNSS` never gives
-roll and pitch. The EMS model has one requirement so far and no hardware test. The knob model (`KNOB`) sends no flight data: its hazard is a page that
-changes when nobody wants it, or on an RB-02 a changed QNH; it has no hardware test. The `BENCH` images are tools, not products.
+roll and pitch. The EMS model has one requirement so far and no hardware test. The knob model (`KNOB`) sends no flight data: its hazards are FHA-7
+to FHA-9; it has no hardware test. The `BENCH` images are tools, not products.
 
 The display, the choice between sources and the alerts to the pilot belong to RB-01.
 
@@ -45,6 +45,26 @@ Severity as RB-01's assessment gives it for the same display. "Loss" is silence,
 | RB11-FHA-5 | Pressure wrong, no indication | **Major** | ALT-010, ALT-020 |
 | RB11-FHA-6 | Heading, pressure or airspeed lost | Minor | SYS-SYS-010 |
 
+### Newer functions: draft rows
+
+Draft of 2026-12-30, **to be reviewed by the owner**: the severities are proposals. They cover the knob model, the remote commands, the GNSS backup and
+the firmware update. None of the four has been tried with an RB-01 and a real node in an aircraft.
+
+| ID | Failure condition | Proposed severity | What reduces it today | What is missing |
+|---|---|---|---|---|
+| RB11-FHA-7 | **Knob:** a page changes, or covers the attitude, when the pilot did not ask | Minor | a contact must be steady for over 5 ms; one that is closed at power-on sends nothing; what is not read in 0.2 s is thrown away | up to three old lines can come when a port is opened: RB-01 is to drop the first second, and does not read the knob yet. Not on hardware |
+| RB11-FHA-8 | **Knob:** the QNH of an RB-02 changes and the pilot does not see it: wrong altitude | **Major**, as FHA-5 | the same; the new QNH is on the display | the node does not know which page is shown, so it cannot refuse. The protection has to be in the RB-02 |
+| RB11-FHA-9 | **Knob:** a key does nothing | Minor | the display keeps its own controls | nothing tells the pilot that the knob is dead |
+| RB11-FHA-10 | **Remote command:** a stored correction (`AXIS`, `MAG`, `PANEL`, `MAGOFS`, `BAROADJ`, `FILT`) is wrong, so attitude, heading or altitude is wrong, **also after a power cycle** | **Major** | checksum, exact values, limits; `BAROADJ` at most 5 hPa, about 140 ft; the node sends each accepted command back; a confirmation in RB-01 is required by RBP-008, and RB-01 does not send commands yet | the limits do not tell a wrong value from a right one. Nobody checks speed or flight: RBP-009 is planned. No sender is authenticated |
+| RB11-FHA-11 | **Remote command** in flight takes the attitude or the heading away: `AXIS`, `CAGE`, `GPSCOMP,0`, `GPSBAUD`, `MAGCAL`, `RESET,ALL` | Minor, as FHA-1 | it is a loss, seen as empty fields or silence; `RESET,ALL` needs the serial number | the same. After `RESET,ALL` the compass stays empty until a new calibration, and **stored axes go back to those of the image**: if they differ, see FHA-10 |
+| RB11-FHA-12 | **GNSS backup:** the position passed on to RB-01 is wrong or old, and RB-01 uses it for map, terrain and autopilot | **Major** | sentences go on unchanged, only with a good checksum and only from satellite systems; RB-01 asks for a 3D fix not older than 3 s; off by default | the node does not judge the position. RB-01 does not compare it with its own last one, and **tells the pilot nothing** when it changes over |
+| RB11-FHA-13 | **GNSS backup, common cause:** RB-01's own attitude and the node's are corrected by the same receiver. If it is wrong, both are wrong **and agree** | **Major** | the attitude is empty 3 s after the last fix | no comparison can find it: a quorum of the two is not independent while the backup is in use. The same is true all the time of `GNSS-USB`, which uses RB-01's receiver |
+| RB11-FHA-14 | **Update over USB:** the node is off during it, or does not start again after a cut or a wrong file | Minor, as FHA-1 | RB-01 starts it only after a confirmation, and its page has no install button above 10 km/h of GPS ground speed; the settings are in a part that is not written | without a GPS fix the page does not know the speed, and the daemon itself does not check it |
+| RB11-FHA-15 | **Update over USB:** an image that runs but is not the right one: other axes or sensors, or **a simulator, which sends a false flight** | **Major** | RB-01 offers only packages whose image name is that of the hello (RBP-010), releases have a number that can be compared, and no simulated data can be built into a flight image | with MANUAL any file goes in. A `BENCH` image says "SIMULATED FLIGHT" only in `$RBDIA`. Signed images and a check after the update by the pilot: none |
+
+Assumption to add to the manual: **commands and updates are for the ground**, and after either the pilot checks attitude, heading and altitude against
+the required instruments before flight.
+
 Derived requirements, which have to come back to this table:
 
 | Requirement | Why it makes no new hazard |
@@ -73,6 +93,9 @@ Each of them is a known way to a wrong value, or a claim without evidence.
 | 7 | The heading offset and a level calibration are not carried by fields 13-15, which RB-01 uses | HDG-050 | PLAN 7.7 |
 | 8 | RB-01 may open the node as its GPS until a udev rule exists | SYS-030 | [tutorial](../calibration.md#7-connect-it-to-rb-01) |
 | 9 | Roll or pitch is up to 8.5° wrong for some seconds while rolling into or out of a standard turn at 156 kt, simulated with GNSS at 1 Hz | ATT-060 | [comparison](#comparison-with-as396b) |
+| 10 | The rows FHA-7 to FHA-15 are drafts: severities not reviewed, and most of their protections have no requirement here yet | FHA-7 to 15 | [hazards](#newer-functions-draft-rows) |
+| 11 | While RB-01 uses the node's GNSS as its backup, or the node uses RB-01's, the two attitudes are not independent | FHA-13 | roastbeef `gnss-backup-rb-serial.md` |
+| 12 | A command can change a stored correction in flight | FHA-10 | [RBP-009](https://github.com/xiaprojects/rb-platform/blob/main/requirements/RBP-009-remote-command-speed-check.md) |
 
 ## Comparison with AS396B
 
