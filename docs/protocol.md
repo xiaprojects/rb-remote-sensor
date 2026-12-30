@@ -120,7 +120,7 @@ $RBCMD,NAV,,<key>*hh     UP, DOWN, PUSH, A, B, C or D
 One line for each click of the knob and each press, to move the page of a display. The reference, with what each key does on
 an RB-01 and an RB-02, is rb-platform
 [docs/display-control/interfaces.md](https://github.com/xiaprojects/rb-platform/blob/main/docs/display-control/interfaces.md) (RBP-015).
-Built 2026-12-29, host tests only: no board, no RB-01 and no RB-02 has been tried with it.
+Built 2026-12-29, host tests. On a board only its hello and its silence were seen (2026-12-30): no contact, no RB-01 and no RB-02 has been tried with it.
 
 - `UP` is a click to the left, `DOWN` to the right. The display name is always empty: the node does not know the displays.
 - A button sends its line when it closes, once, and nothing while it is held. One that is closed at power-on sends nothing until it

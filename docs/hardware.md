@@ -95,7 +95,7 @@ wider sentence. RPM or pressures on the C3 need the decoder too.
 
 ## Knob model: one knob and four buttons
 
-`RB-11-C3-KNOB`, no sensors. **The pins are a proposal and were never tried on a board.** They are set in the template:
+`RB-11-C3-KNOB`, no sensors. **The pins are a proposal; no contact was ever tried on a board.** They are set in the template:
 
 | GPIO | Use |
 |---|---|
