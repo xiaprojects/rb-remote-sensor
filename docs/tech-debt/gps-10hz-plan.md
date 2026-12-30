@@ -55,21 +55,23 @@ From `roastbeef/main/gps.go` (`initGPSSerial()`, `writeUbloxGenericCommands()`):
 |---|---|
 | finds the speed, sends everything without waiting for an answer, opens again at 115200 | one command at a time, each answered (`UBX-ACK-ACK`), or stop |
 | 10 per second (`UBX-CFG-RATE`), 115200 baud (`UBX-CFG-PRT`) | the same |
-| GLL and VTG off, GSA and GSV every 5th | GLL and VTG off, GSA and GSV once a second: RB-01 shows the satellites, and the line stays light |
+| GLL and VTG off, GSA and GSV every 5th | the same, but GSA and GSV only **after** the faster rate has been seen |
 | `UBX-CFG-GNSS`: chooses the satellite systems | **not sent**: the choice of systems stays as the receiver has it |
 | airborne model, under 2 g (`UBX-CFG-NAV5`) | question 3 |
 | time pulse off, interference monitor | not sent |
 
 The commands, in this order. None is saved in the receiver, so removing its power undoes them all.
+**GSA comes late on purpose:** RB-01 uses this receiver as its GNSS backup only with a GSA not older than 3 s (`gnss-backup-rb-serial.md` in roastbeef). One in five
+is fast enough at 5 or 10 positions per second, and too slow at one per second.
 
 | # | What | Message | Bytes |
 |---|---|---|---|
 | 1 | GLL off | `UBX-CFG-MSG` | `B5 62 06 01 08 00 F0 01 00 00 00 00 00 00 00 2A` |
 | 2 | VTG off | `UBX-CFG-MSG` | `B5 62 06 01 08 00 F0 05 00 00 00 00 00 00 04 46` |
-| 3 | GSA every 10th fix | `UBX-CFG-MSG` | `B5 62 06 01 08 00 F0 02 00 0A 00 0A 00 00 15 81` |
-| 4 | GSV every 10th fix | `UBX-CFG-MSG` | `B5 62 06 01 08 00 F0 03 00 0A 00 0A 00 00 16 88` |
-| 5 | UART1 at 115200 baud | `UBX-CFG-PRT` | `B5 62 06 00 14 00 01 00 00 00 C0 08 00 00 00 C2 01 00 03 00 03 00 00 00 00 00 AC 5E` |
-| 6 | a fix every 100 ms | `UBX-CFG-RATE` | `B5 62 06 08 06 00 64 00 01 00 01 00 7A 12` |
+| 3 | UART1 at 115200 baud | `UBX-CFG-PRT` | `B5 62 06 00 14 00 01 00 00 00 C0 08 00 00 00 C2 01 00 03 00 03 00 00 00 00 00 AC 5E` |
+| 4 | a fix every 100 ms | `UBX-CFG-RATE` | `B5 62 06 08 06 00 64 00 01 00 01 00 7A 12` |
+| 5 | GSA every 5th fix | `UBX-CFG-MSG` | `B5 62 06 01 08 00 F0 02 00 05 00 05 00 00 0B 59` |
+| 6 | GSV every 5th fix | `UBX-CFG-MSG` | `B5 62 06 01 08 00 F0 03 00 05 00 05 00 00 0C 60` |
 
 **Which receivers.** From the u-blox documents:
 
@@ -87,10 +89,10 @@ node puts back what it changed, says so once in `$RBDIA`, and does not try again
 1. Find the speed as today, wait for good sentences and for the gyro offset.
 2. **Read the current settings** (rate, port, sentences) and keep them. No answer in 1.5 s, twice: no wire or no u-blox. Nothing has been changed, so
    go on as today. (u-blox promises an answer within 1 s.)
-3. Commands 1 to 4, then 5. Change our own speed and wait for good sentences.
-4. Command 6. Count the `RMC` for 10 s and say the real rate in `$RBDIA`. 5 per second is accepted.
+3. Commands 1 and 2, then 3. Change our own speed and wait for good sentences.
+4. Command 4. Count the `RMC` for 10 s and say the real rate in `$RBDIA`. 5 per second is accepted. Then commands 5 and 6.
 5. **A failure in 3 or 4:** write back the settings of step 2, in the opposite order, and listen at the old speed. If that is not answered either, the search
-   for the speed of today finds the receiver wherever it is. Extra sentences switched off are no loss: `RMC` and `GGA` are never touched.
+   for the speed of today finds the receiver wherever it is. `RMC` and `GGA` are never touched, and GLL and VTG are used by nobody here.
 6. **The receiver restarts** and falls back to its own settings: after 2.5 s of silence look first at the speed found in step 1, then
    configure again, once. Today that takes 10 s or more.
 
@@ -109,7 +111,7 @@ node puts back what it changed, says so once in `$RBDIA`, and does not try again
       and a hazard in `docs/certification/`.
 - [ ] **6. [hardware] Bench**, each receiver: an hour at the new rate, no bad line, power removed and given back, wire removed. Record its track at rest and in a car, and
       put the recording through step 1.
-- [ ] **7. [hardware] RB-01** reads the passed-on sentences at 10 per second: position, satellites, load. Read-only for us; a problem goes to roastbeef.
+- [ ] **7. [hardware] RB-01** reads the passed-on sentences at 10 per second: position, satellites, load, and that it still counts as the GNSS backup. Read-only for us; a problem goes to roastbeef.
 - [ ] **8. [hardware] Flight**: attitude at the entry and exit of turns against a reference, with both images. Then decide the default.
 
 Steps 1 to 5 need no hardware. One pull request for step 1, one for 2 to 5.
