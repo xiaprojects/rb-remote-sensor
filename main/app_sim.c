@@ -45,6 +45,8 @@ void app_main(void)
     rs_sim_flight_config_t cfg = {
         .send = rs_usb_send,
         .log = rs_usb_log,
+        .all_read = rs_usb_all_read,
+        .discard = rs_usb_discard,
         .serial = serial,
         .id = {.version = RS_VERSION, .image = RS_TEMPLATE_NAME, .chip = CONFIG_IDF_TARGET, .reset_reason = (int)esp_reset_reason()},
     };

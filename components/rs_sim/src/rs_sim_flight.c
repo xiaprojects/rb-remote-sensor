@@ -244,7 +244,60 @@ static void step_world(rs_sim_flight_t *f, double t)
     f->last_s = t;
 }
 
-/* ---- The two nodes on one line -------------------------------------------------- */
+/* ---- The keys ------------------------------------------------------------------- */
+
+uint8_t rs_sim_contacts(int64_t ms)
+{
+    int64_t at = ms % RS_SIM_KEYS_EVERY_MS - RS_SIM_KEYS_FROM_MS;
+    int key = (int)(at / RS_SIM_KEY_MS), t = (int)(at % RS_SIM_KEY_MS);
+    if (at < 0 || key >= RS_KEYS)
+        return 0;
+    if (key >= RS_KEY_PUSH) /* closed for 0.15 s */
+    {
+        bool closed = t < 150, bounce = t < 4 || (t >= 150 && t < 154);
+        return (bounce ? t % 2 == 0 : closed) ? (uint8_t)(1u << (RS_CONTACT_PUSH + key - RS_KEY_PUSH)) : 0;
+    }
+    /* A click: a whole cycle, 20 ms for each quarter. To the right contact A closes first */
+    const uint8_t a = 1u << RS_CONTACT_KNOB_A, b = 1u << RS_CONTACT_KNOB_B;
+    const uint8_t first = key == RS_KEY_DOWN ? a : b;
+    const uint8_t phase[] = {0, first, a | b, (a | b) ^ first, 0};
+    int quarter = t / 20;
+    if (quarter >= 4)
+        return 0;
+    return phase[t % 20 < 4 && t % 2 == 1 ? quarter : quarter + 1];
+}
+
+static bool all_read(void *ctx)
+{
+    rs_sim_flight_t *f = ctx;
+    return f->cfg.all_read == NULL || f->cfg.all_read(f->cfg.ctx);
+}
+
+static void discard(void *ctx)
+{
+    rs_sim_flight_t *f = ctx;
+    if (f->cfg.discard != NULL)
+        f->cfg.discard(f->cfg.ctx);
+}
+
+/* Every millisecond since the last loop, as the timer of a knob node */
+static void step_keys(rs_sim_flight_t *f)
+{
+    rs_knob_node_step(&f->keys, f->now_us);
+    int64_t now_ms = f->now_us / 1000;
+    if (now_ms - f->contacts_ms > 1000)
+        f->contacts_ms = now_ms - 1000;
+    while (f->contacts_ms < now_ms)
+    {
+        int64_t ms = ++f->contacts_ms;
+        rs_key_t keys[RS_KNOB_KEYS_MAX];
+        int n = rs_knob_sample(&f->knob, rs_sim_contacts(ms), (uint32_t)ms, keys);
+        for (int k = 0; k < n; k++)
+            rs_knob_node_key(&f->keys, keys[k], ms * 1000, f->now_us);
+    }
+}
+
+/* ---- The three nodes on one line ------------------------------------------------ */
 
 /* One unit, so one hello: the sensor node's, with the groups of both */
 static void node_send(void *ctx, const char *sentence, int len)
@@ -261,7 +314,8 @@ static void node_send(void *ctx, const char *sentence, int len)
         f->cfg.send(f->cfg.ctx, sentence, len);
 }
 
-static void ems_send(void *ctx, const char *sentence, int len)
+/* Of the engine node and the knob node */
+static void other_send(void *ctx, const char *sentence, int len)
 {
     rs_sim_flight_t *f = ctx;
     if (strncmp(sentence, "$RBDSP,", 7) != 0)
@@ -326,7 +380,7 @@ void rs_sim_flight_init(rs_sim_flight_t *f, const rs_sim_flight_config_t *cfg)
     const rs_ems_config_t ems = {
         .spi = f->probes.bus,
         .fitted = (1u << RS_EMS_PROBES) - 1,
-        .send = ems_send,
+        .send = other_send,
         .log = on_log,
         .ctx = f,
         .storage = cfg->ems_storage,
@@ -334,6 +388,16 @@ void rs_sim_flight_init(rs_sim_flight_t *f, const rs_sim_flight_config_t *cfg)
         .id = cfg->id,
     };
     rs_ems_init(&f->ems, &ems);
+    const rs_knob_node_config_t keys = {
+        .send = other_send,
+        .all_read = all_read,
+        .discard = discard,
+        .ctx = f,
+        .serial_number = cfg->serial,
+        .id = cfg->id,
+    };
+    rs_knob_init(&f->knob, false);
+    rs_knob_node_init(&f->keys, &keys);
 }
 
 void rs_sim_flight_step(rs_sim_flight_t *f, int64_t now_us)
@@ -342,6 +406,7 @@ void rs_sim_flight_step(rs_sim_flight_t *f, int64_t now_us)
     f->now_us = now_us;
     if (f->loops % RS_HELLO_EVERY == 1) /* again and again: who connects later must see it too */
         on_log(f, RS_WARNING, "SYS", "SIMULATED FLIGHT, NOT FOR FLIGHT");
+    step_keys(f);
     step_world(f, t);
     step_receiver(f, t);
     rs_sim_set_time(&f->sensors, t);

@@ -39,6 +39,9 @@ static char last[5][24][FIXTURE_FIELD_MAX]; /* the fields of the last $RBATT, $R
 enum { ATT, AIR, CYL, EMS, RMC };
 static char hello[RS_SENTENCE_MAX];
 static char said[1 << 16];
+static char keys[4096]; /* "UP DOWN " */
+static double key_s[1000];
+static int key_n;
 
 static float num(int sentence, int field) { return (float)atof(last[sentence][field]); }
 static bool has(int sentence, int field) { return last[sentence][field][0] != '\0'; }
@@ -69,6 +72,13 @@ static void on_send(void *ctx, const char *s, int len)
     {
         hello_n++;
         strcpy(hello, s);
+    }
+    else if (strncmp(s, "$RBCMD,NAV,,", 12) == 0)
+    {
+        TEST_ASSERT_TRUE(key_n < 1000);
+        key_s[key_n++] = now_us / 1e6;
+        size_t used = strlen(keys);
+        snprintf(keys + used, sizeof(keys) - used, "%.*s ", (int)strcspn(s + 12, "*"), s + 12);
     }
     else
     {
@@ -143,7 +153,8 @@ void setUp(void)
 {
     have[0] = have[1] = false;
     att_n = air_n = cyl_n = ems_n = hello_n = rmc_n = gnss_n = 0;
-    said[0] = hello[0] = '\0';
+    said[0] = hello[0] = keys[0] = '\0';
+    key_n = 0;
     memset(last, 0, sizeof(last));
     boot();
 }
@@ -241,6 +252,37 @@ static void test_hello_names_one_unit_with_both_groups(void)
     TEST_ASSERT_NOT_NULL(strstr(hello, SERIAL));
     run(1);
     TEST_ASSERT_NOT_NULL(strstr(said, "1,SYS,SIMULATED FLIGHT, NOT FOR FLIGHT"));
+}
+
+/* All seven, once a minute, through the real decoder with a bounce on every contact.
+ * Covers: RBP-015-10, RBP-015-12 */
+static void test_presses_every_key_once_a_minute(void)
+{
+    run(29.9);
+    TEST_ASSERT_EQUAL_STRING("", keys);
+    run_to(60);
+    TEST_ASSERT_EQUAL_STRING("UP DOWN PUSH A B C D ", keys);
+    for (int k = 0; k < RS_KEYS; k++)
+        TEST_ASSERT_FLOAT_WITHIN(0.15f, 30 + 2 * k, key_s[k]);
+    run_to(120);
+    TEST_ASSERT_EQUAL_STRING("UP DOWN PUSH A B C D UP DOWN PUSH A B C D ", keys);
+}
+
+static int thrown_away;
+static bool never_read(void *ctx) { (void)ctx; return false; }
+static void count_discard(void *ctx) { (void)ctx; thrown_away++; }
+
+/* Covers: RBP-015-14 */
+static void test_unread_port_is_emptied(void)
+{
+    run(10); /* no port to ask: nothing to throw away */
+    thrown_away = 0;
+    f.cfg.all_read = never_read;
+    f.cfg.discard = count_discard;
+    run(0.2);
+    TEST_ASSERT_EQUAL_INT(0, thrown_away);
+    run(0.05); /* 250 ms at most, with loops of 50 */
+    TEST_ASSERT_EQUAL_INT(1, thrown_away);
 }
 
 static void test_receiver_finds_its_fix_and_moves(void)
@@ -450,6 +492,8 @@ int main(void)
     RUN_TEST(test_circuit_is_smooth_and_closes);
     RUN_TEST(test_sentences_agree_with_the_flight);
     RUN_TEST(test_hello_names_one_unit_with_both_groups);
+    RUN_TEST(test_presses_every_key_once_a_minute);
+    RUN_TEST(test_unread_port_is_emptied);
     RUN_TEST(test_receiver_finds_its_fix_and_moves);
     RUN_TEST(test_attitude_commands);
     RUN_TEST(test_air_and_receiver_commands);

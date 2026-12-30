@@ -86,3 +86,5 @@ set_tests_properties(core_is_pure PROPERTIES WILL_FAIL TRUE)
 # Each requirement has its source and its tests
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME requirements_trace COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/trace.py")
+# The release versions and the package of BuildMachine.sh, without ESP-IDF
+add_test(NAME test_release COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_release.py")
