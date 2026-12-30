@@ -24,8 +24,38 @@ build/host-tests/rb11_sim --flight                          # the same on a PC, 
 | `$RBCYL`, `$RBEMS` | 1 Hz | **a real node sends either these or the ones above**: here both are on one line |
 | `$RBDSP` | every 10 s | groups `3BF0`: both models |
 | `$RBDIA` | as a real node | the warning above |
+| `$RBCMD,NAV` | seven lines in every minute | **a real knob node sends no flight data**: here they are on one line |
 
 There is no wind, no magnetic variation and no turbulence: track and compass agree in straight flight.
+
+## The keys
+
+In every minute from power-on, every key once, 2 s apart: `UP` at second 30, then `DOWN`, `PUSH`, `A`, `B`, `C` and `D` at second 42. The contacts
+are simulated, with a bounce, and the code of the [knob node](protocol.md#rbcmdnav-knob-model) reads them, so the lines, the delay and
+the loss of old presses are those of `RB-11-C3-KNOB`. To press real contacts, use that image.
+
+- **They move the page** of an RB-01 display that is set as the default, and of any RB-02 that reads the port. `UP` and `DOWN` are one of each,
+  so a QNH that they change comes back.
+- No key can be asked for or stopped: the seconds between 45 and 90 are quiet.
+
+## Two versions, to test an update
+
+The firmware update of RB-01 ([RBP-010](https://github.com/xiaprojects/rb-platform/blob/main/requirements/RBP-010-usb-firmware-update.md)) compares the version in
+the hello with the number in the package name. Two packages that differ only in the version:
+
+```sh
+RS_VERSION=0.0.1 ./BuildMachine.sh RB-11-C3-SIM-BENCH   # RB-11-C3-SIM-BENCH-1-<date>.tgz
+RS_VERSION=0.0.2 ./BuildMachine.sh RB-11-C3-SIM-BENCH   # RB-11-C3-SIM-BENCH-2-<date>.tgz
+```
+
+| On the board | Offered (AUTO) | Because |
+|---|---|---|
+| `0.0.1` | package 2 | same image name, higher number |
+| `0.0.2` | nothing | no higher number |
+| any other version, such as `c0b4df6-dirty` | nothing | not `N.N.N`: install package 1 by hand first (MANUAL) |
+
+After the update the hello says `0.0.2`, the uptime starts again and the settings are as before. **Never publish a simulator where a real
+node could be given it**: the image name keeps them apart in AUTO, in MANUAL nothing does.
 
 ## The flight
 

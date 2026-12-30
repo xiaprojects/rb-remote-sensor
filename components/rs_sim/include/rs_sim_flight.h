@@ -19,24 +19,33 @@
  *
  * The real sensor node and the real engine node run side by side on one line, over
  * simulated chips and a simulated GNSS receiver, all moved by the same flight. So every
- * $RBCMD of both models is obeyed by the code that obeys it in an aircraft. For the
+ * $RBCMD of both models is obeyed by the code that obeys it in an aircraft. A knob node presses
+ * its keys by itself, once a minute. For the
  * RB-11-C3-SIM-BENCH image, rb11_sim --flight and the host tests: never for a flight image.
  */
 #ifndef RS_SIM_FLIGHT_H
 #define RS_SIM_FLIGHT_H
 
 #include "rs_ems.h"
+#include "rs_knob.h"
 #include "rs_node.h"
 #include "rs_sim.h"
 #include "rs_sim_tc.h"
 
 #define RS_SIM_GPS_BAUD 9600    /* the rate of the simulated receiver: GPSBAUD and the search see it */
 #define RS_SIM_GPS_START_S 5.0  /* no fix before */
+/* The keys: UP, DOWN, PUSH, A, B, C, D, in every minute */
+#define RS_SIM_KEYS_EVERY_MS 60000
+#define RS_SIM_KEYS_FROM_MS 30000
+#define RS_SIM_KEY_MS 2000 /* from one to the next */
 
 typedef struct
 {
     void (*send)(void *ctx, const char *sentence, int len);
     rs_log_fn log;
+    /* The port, for the keys: as in rs_knob_node_config_t. NULL: read at once */
+    bool (*all_read)(void *ctx);
+    void (*discard)(void *ctx);
     void *ctx;
     rs_storage_t storage;     /* of the sensor node. Nothing stored: a calibrated compass */
     rs_storage_t ems_storage; /* of the engine node */
@@ -49,6 +58,9 @@ typedef struct
     rs_sim_flight_config_t cfg;
     rs_node_t node;
     rs_ems_t ems;
+    rs_knob_t knob;
+    rs_knob_node_t keys;
+    int64_t contacts_ms; /* the last sample of the contacts */
     rs_sim_t sensors;
     rs_sim_tc_t probes;
     double last_s;
@@ -69,6 +81,9 @@ void rs_sim_circuit(double t_s, rs_sim_truth_t *truth);
 double rs_sim_circuit_seconds(void);
 /* Engine power at that time, 0 stopped to 1 */
 float rs_sim_circuit_power(double t_s);
+
+/* The contacts of the simulated knob and buttons at that time, with 4 ms of bounce */
+uint8_t rs_sim_contacts(int64_t ms);
 
 void rs_sim_flight_init(rs_sim_flight_t *f, const rs_sim_flight_config_t *cfg);
 /* Every RS_LOOP_MS */

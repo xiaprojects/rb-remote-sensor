@@ -34,6 +34,17 @@ LIST_ONLY=1 ./BuildMachine.sh          # the variants
 ./BuildMachine.sh "RB-11-C3-BENCH"     # image in build/RB-11-<version>/
 ```
 
+**A release** has a version `N.N.N` with one digit in each part, because RB-01 compares `1.7.4` as 174: after `1.7.9` comes `1.8.0`. The
+script refuses any other. It is a release on a git tag without changed files, or when you name the version:
+
+```bash
+RS_VERSION=0.0.2 ./BuildMachine.sh "RB-11-C3-SIM-BENCH"
+# build/RB-11-0.0.2/RB-11-C3-SIM-BENCH-0.0.2.bin        the image
+# build/RB-11-0.0.2/RB-11-C3-SIM-BENCH-2-<date>.tgz     the package for RB-Cloud, folder updates/RB-11/
+```
+
+`RS_VERSION` is for tests: the version then says nothing about the commit. A release for an aircraft is a tag.
+
 ## Bench
 
 **Needs:** an ESP32-C3 board with a GY-91, or your chip; later an RB-01 with a GPS fix.

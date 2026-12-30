@@ -211,6 +211,9 @@ A design to agree with the owner, not work to start from this repo.
 ## Phase 8: release
 
 - [x] 8.1 [Installation and calibration guide](installation.md): a draft, to correct with the first real installation.
+- [x] 8.4 A release is `N.N.N` with one digit in each part (RBP-010-54), and `BuildMachine.sh` makes its RB-Cloud package. Host test with a
+      false `idf.py`, 2026-12-30. RBP-010 itself is still a draft.
+- [ ] 8.5 **[hardware]** the update from package 1 to 2 of the simulator through RB-01 ([simulator.md](simulator.md#two-versions-to-test-an-update)).
 - [ ] 8.3 Release notes and release images.
 - [ ] 8.2 ESP32-S3 templates, if 3.5 or the two-bus design calls for them.
 
@@ -238,6 +241,7 @@ A design to agree with the owner, not work to start from this repo.
 - [ ] 10.2 The pins of [hardware.md](hardware.md#knob-model-one-knob-and-four-buttons): a proposal, to be confirmed by the owner.
 - [ ] 10.3 **[hardware]** every key on a PC, the direction of the knob, the cable pulled while turning, and the terminal opened after 20
       presses with it closed: at most the last two come.
+- [x] 10.5 The flight simulator presses every key once a minute, through the same code. Host tests, 2026-12-30.
 - [ ] 10.4 **[hardware]** with an RB-01 and an RB-02 that know `NAV`.
 
 **Check:** one line for each click and press, none that is old.

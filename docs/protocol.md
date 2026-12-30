@@ -246,7 +246,7 @@ $RBDSP,11,,1.0,,A1B2C3D4E5F7,,,120,1,,,,,,1,3000,esp32c3,RB-11-C3-EMS-K9*37
 | # | Field | Node sends |
 |---|---|---|
 | 1 | product line | 11 |
-| 3 | software version | `RS_VERSION`, from the git tag |
+| 3 | software version | `RS_VERSION`, from the git tag. RB-01 compares it when it is `N.N.N`, each part one digit |
 | 5 | serial number | the chip's MAC address |
 | 8 | uptime (s) | time of the step |
 | 9 | reset reason | the number of ESP-IDF's `esp_reset_reason()` |
