@@ -134,9 +134,10 @@ Derived (2026-12-20): a u-blox 7 at rest indoors read up to 6 km/h and gave fals
 - **Source:** `components/rs_core/src/rs_ahrs.c` `components/rs_core/src/rs_gps.c`
 - **Verification:** test
 - **Derived:** no
-- **Tests:** `test_long_turn_needs_the_gps`
+- **Tests:** `test_long_turn_needs_the_gps`, `test_standard_turn_against_as396b`, `test_operable_after_360_in_bank_and_pitch`
 
-Simulated, without wind.
+Simulated, without wind. A *steady* turn: while the bank changes the error is larger, see the
+[comparison with AS396B](README.md#comparison-with-as396b).
 
 ### RB11-HLR-ATT-070 — A frozen or dead IMU stops the attitude
 
