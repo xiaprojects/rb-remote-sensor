@@ -8,7 +8,8 @@ Only for a receiver wired to the node (`GNSS-TTL`). With `GNSS-USB` the master d
 - RB-01 already does it for u-blox receivers. We port its commands and add what an aircraft node needs: ask first, check, go back.
 - **It needs one more wire**, from the node to the RX of the GPS. Without it nothing changes.
 - The gain is at the start of a turn. In a simulation the worst roll error while rolling into a turn falls from 16 to 5 degrees.
-- The cost is noise in a steady turn, and one check in our code that must change first (step 1).
+- **If the configuration fails, at any point and for any reason, the node keeps the current settings** and works as today (owner, 2026-12-30).
+- The cost is noise in a steady turn, and an order to respect: first the gyro calibration, then the faster rate.
 - It ships as a **separate image** until flown. The present `GNSS-TTL` image stays as it is.
 
 ## What the simulation says
@@ -33,12 +34,18 @@ Track noise is random at each step, the worst kind. The NEO-M8 data sheet gives 
 - **5 per second already gives most of the gain.**
 - A model, without wind, vibration or gyro error. Step 1 makes it a host test; a recording of a real receiver must confirm it.
 
-## One thing to change first
+## The gyro calibration comes first
 
 After a restart in flight, the gyro calibration starts again whenever the track turns by more than 1 deg/s (`RS_GYROCAL_GPS_TURN_DPS`, over
 55 km/h). It needs 5 s without that. In straight flight at 10 per second with 0.1° of random noise, 45% of the positions are over the limit and
-the longest quiet time was 1.8 s: **the calibration might never end, and the attitude never come back.** For this check only, the turn rate
-must be measured over at least 1 s. The filter keeps its own value and its constants. This needs the owner's approval.
+the longest quiet time was 1.8 s: **the calibration might never end, and the attitude never come back.**
+
+The check stays as it is: a turn rate over 1 s was proposed, and the answer is "not for now" (owner, 2026-12-30). So the rate must wait:
+
+- The node asks for 10 per second **only when the gyro offset is accepted**.
+- After a restart of the node alone, the receiver may still send 10. The node then asks for 1 per second first, calibrates, and asks for 10 again.
+- **What is left:** if the receiver does not obey that first request, the calibration may not end and roll and pitch stay empty. It is a loss, not a wrong
+  value, but it is new. Step 3 tests it. **No flight with the new image until the owner has seen that result.**
 
 ## What RB-01 does, and what we take
 
@@ -74,24 +81,29 @@ The commands, in this order. None is saved in the receiver, so removing its powe
 
 ## How it behaves
 
-1. Find the speed as today, and wait for good sentences.
-2. Send command 1. **No answer in 1.5 s, twice: no wire or no u-blox.** Say so once in `$RBDIA` and go on as today. (u-blox promises an answer within 1 s.)
-3. Commands 2 to 4, then 5. Change our own speed and wait for good sentences.
-4. Nothing good in 2.5 s: go back to the old speed, and do not try again until the next power-on.
-5. Command 6. Count the `RMC` for 10 s and say the real rate in `$RBDIA`. 5 per second is accepted.
-6. **The receiver restarts** and falls back to its own speed: after 2.5 s of silence look first at the speed found in step 1, then
-   configure again. Today that takes 10 s or more.
+**Rule: a failure leaves the settings of before.** No answer, a refusal, a wrong answer, silence after a change, or a rate that does not come: the
+node puts back what it changed, says so once in `$RBDIA`, and does not try again until the next power-on.
+
+1. Find the speed as today, wait for good sentences and for the gyro offset.
+2. **Read the current settings** (rate, port, sentences) and keep them. No answer in 1.5 s, twice: no wire or no u-blox. Nothing has been changed, so
+   go on as today. (u-blox promises an answer within 1 s.)
+3. Commands 1 to 4, then 5. Change our own speed and wait for good sentences.
+4. Command 6. Count the `RMC` for 10 s and say the real rate in `$RBDIA`. 5 per second is accepted.
+5. **A failure in 3 or 4:** write back the settings of step 2, in the opposite order, and listen at the old speed. If that is not answered either, the search
+   for the speed of today finds the receiver wherever it is. Extra sentences switched off are no loss: `RMC` and `GGA` are never touched.
+6. **The receiver restarts** and falls back to its own settings: after 2.5 s of silence look first at the speed found in step 1, then
+   configure again, once. Today that takes 10 s or more.
 
 **The position is never made worse to get the rate.** Roll and pitch go empty 3 s after the last fix, as today: nothing here hides a loss.
 
 ## Steps
 
-- [ ] **1. Host tests first.** The simulation above as a test, at 1, 5 and 10 per second. The calibration check over 1 s, with a test that fails today.
+- [ ] **1. Host tests first.** The simulation above as a test, at 1, 5 and 10 per second. A restart in flight with a receiver at 10 per second.
       Everything else that depends on the rate: in-flight compass calibration, `MAGALIGN`, the 10 s before roll and pitch come back.
 - [ ] **2. Commands**, in `rs_core`: a pure `rs_ubx` that builds a frame and recognises an answer among the NMEA. Each frame byte for byte, a
       refusal, a wrong checksum, an answer cut in two. Binary bytes never reach USB.
-- [ ] **3. Behaviour**, in `rs_gps`: the list above, against a simulated receiver: no wire, not u-blox, refuses the rate, already at 115200, does not
-      come back after the change, restarts in flight, gives only 5.
+- [ ] **3. Behaviour**, in `rs_gps`: the list above, against a simulated receiver: no wire, not u-blox, already at 115200, restarts in flight, gives only 5.
+      **A failure at each command in turn** (no answer, refusal, silence): the settings and the sentences of before must be back.
 - [ ] **4. Port**, in `rs_platform`: the transmit pin, and a receive buffer of 2048 bytes. A compass fit held the loop for 397 ms once.
 - [ ] **5. Image** `RB-11-C3-GY91-GNSS-TTL-10HZ`, the only one with the pin. Wiring in `docs/hardware.md`, sentences in `docs/protocol.md`, a requirement
       and a hazard in `docs/certification/`.
@@ -104,13 +116,13 @@ Steps 1 to 5 need no hardware. One pull request for step 1, one for 2 to 5.
 
 ## Questions for the owner
 
-| # | Question | Proposed |
+| # | Question | Answer |
 |---|---|---|
-| 1 | Which pin goes to the RX of the GPS? 0, 1, 3 and 6 are free | GPIO 6, next to the receive pin 7 |
-| 2 | Which receivers must work? | the u-blox 7 we have, and M8. M10 later |
-| 3 | Send the airborne model, as RB-01 does? It changes how the receiver smooths speed and track | yes, as a separate change, after step 6 has measured it |
-| 4 | On a NEO-M8N: 5 per second with two satellite systems, or 10 with GPS alone? | 5 with two: most of the gain, and more satellites |
-| 5 | May the calibration check use the turn rate over 1 s? | yes: without it 10 per second is not safe after a restart in flight |
+| 1 | Which pin goes to the RX of the GPS? | **GPIO 6** (owner, 2026-12-30), next to the receive pin 7 |
+| 2 | Which receivers must work? | **the u-blox 7 we have, and M8** (owner, 2026-12-30). M10 later |
+| 3 | Send the airborne model, as RB-01 does? It changes how the receiver smooths speed and track | open. Proposed: yes, as a separate change, after step 6 has measured it |
+| 4 | On a NEO-M8N: 5 per second with two satellite systems, or 10 with GPS alone? | open. Proposed: 5 with two, most of the gain and more satellites |
+| 5 | May the calibration check use the turn rate over 1 s? | **not for now** (owner, 2026-12-30). The order above replaces it |
 
 ## Sources
 
