@@ -890,6 +890,175 @@ static void test_gps_lost_in_a_turn(void)
     TEST_ASSERT_TRUE(worst_back < 3.0f);
 }
 
+/* ---- The limits for a gyroscopic horizon: SAE AS396B, printed in the FAA's TSO-C4c ---- */
+
+/* 4.5: "The bank or pitch indicating error resulting from a coordinated turn of 180 degrees in one
+ * (1) minute at a true airspeed of 180 mph (156 knots) shall not exceed 3 degrees." No wind here. */
+#define TSO_KMH (156 * 1.852)
+#define TSO_LIMIT_DEG 3.0f
+#define TSO_TURN_S 80.0 /* where it starts */
+#define TSO_ROLL_S 5.0  /* rolling in, and out: 180 degrees take one minute between the middles */
+static double tso_side, tso_shift;
+
+static void motion_standard_turn(double t, rs_sim_truth_t *truth)
+{
+    double speed = TSO_KMH * fmax(0, fmin(1, (t - 12) / 40)), at = t - TSO_TURN_S - tso_shift;
+    double in = fmax(0, fmin(TSO_ROLL_S, at)), out = fmax(0, fmin(TSO_ROLL_S, at - 60));
+    double rate = 3 * (in - out) / TSO_ROLL_S; /* deg/s */
+    double turned = 3 * (in * in / 2 + TSO_ROLL_S * fmax(0, at - TSO_ROLL_S)) / TSO_ROLL_S -
+                    3 * (out * out / 2 + TSO_ROLL_S * fmax(0, at - 60 - TSO_ROLL_S)) / TSO_ROLL_S;
+    *truth = (rs_sim_truth_t){.altitude_ft = 2000, .speed_kmh = (float)speed};
+    truth->heading = (float)fmod(360 + 90 + tso_side * turned, 360);
+    truth->roll = (float)(tso_side * atan(speed / 3.6 * rate * M_PI / 180 / 9.81) * 180 / M_PI);
+}
+
+static void test_standard_turn_against_as396b(void)
+{
+    gnss_from = RS_GNSS_UART;
+    float steady = 0, after = 0, rolling = 0, late = 0, bank = 0;
+    int over = 0, over_most = 0;
+    for (int k = 0; k < 20; k++) /* both sides, at ten phases of the 1 Hz fix */
+    {
+        tso_side = k % 2 ? -1 : 1;
+        tso_shift = k / 2 * 0.1;
+        rs_sim_init(&sim, motion_standard_turn);
+        now_us = 0;
+        boot();
+        gps_wired = true;
+        fly(TSO_TURN_S + tso_shift);
+        for (int i = 0; i < 1000; i++) /* 65 s of turn and 35 after it */
+        {
+            fly(0.1);
+            rs_sim_truth_t p;
+            motion_standard_turn(now_us / 1e6, &p);
+            TEST_ASSERT_TRUE_MESSAGE(att_has[1] && att_has[2], "roll and pitch all the time");
+            float e = fmaxf(fabsf(att[1] - p.roll), fabsf(att[2] - p.pitch));
+            double at = i * 0.1;
+            /* 5 s for the 1 Hz fix and the output filters to follow a change of bank */
+            float *worst = at < 10 || (at >= 60 && at < 70) ? &rolling : at < 60 ? &steady : &after;
+            *worst = fmaxf(*worst, e);
+            over = e > TSO_LIMIT_DEG ? over + 1 : 0;
+            over_most = over > over_most ? over : over_most;
+            motion_standard_turn(now_us / 1e6 - 0.45, &p); /* without the delay of the output filters */
+            late = fmaxf(late, fmaxf(fabsf(att[1] - p.roll), fabsf(att[2] - p.pitch)));
+            bank = fmaxf(bank, fabsf(p.roll));
+        }
+        rs_sim_truth_t end;
+        motion_standard_turn(now_us / 1e6, &end);
+        TEST_ASSERT_FLOAT_WITHIN(0.01f, 0, diff(end.heading, 270)); /* it was half a turn */
+    }
+    if (getenv("RS_TEST_VERBOSE"))
+        printf("AS396B 4.5, bank %.1f: steady turn %.2f, after it %.2f; while the bank changes and 5 s more %.2f, over 3 for "
+               "%.1f s at a time, %.2f without the output delay\n",
+               bank, steady, after, rolling, over_most * 0.1, late);
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 23.2f, bank);
+    TEST_ASSERT_TRUE(steady < TSO_LIMIT_DEG);
+    TEST_ASSERT_TRUE(after < TSO_LIMIT_DEG);
+}
+
+/* 4.1: "The instrument shall be operable following maneuvers of 360 degrees in bank and 360 degrees in
+ * pitch." A slow roll on a straight line, and a loop at constant speed with its real load. */
+#define FIGURE_S 60.0
+static double figure_rate, figure_sign; /* deg/s */
+static bool figure_loop;
+
+static double figure_angle(double t)
+{
+    return figure_sign * fmax(0, fmin(360, (t - FIGURE_S) * figure_rate));
+}
+static void motion_figure(double t, rs_sim_truth_t *truth)
+{
+    *truth = (rs_sim_truth_t){.heading = 90, .altitude_ft = 5000};
+    truth->speed_kmh = (float)(180 * fmax(0, fmin(1, (t - 12) / 20)));
+    *(figure_loop ? &truth->pitch : &truth->roll) = (float)figure_angle(t);
+}
+static void up_in_body(double roll, double pitch, double up[3])
+{
+    roll *= M_PI / 180, pitch *= M_PI / 180;
+    up[0] = -cos(pitch) * sin(roll), up[1] = sin(pitch), up[2] = cos(pitch) * cos(roll);
+}
+/* Between the horizon that is sent and the real one: roll and pitch alone mean little at 90 degrees */
+static float horizon_error(void)
+{
+    double real[3], sent[3], angle = figure_angle(now_us / 1e6);
+    up_in_body(figure_loop ? 0 : angle, figure_loop ? angle : 0, real);
+    up_in_body(att[1], att[2], sent);
+    return (float)(acos(fmin(1, real[0] * sent[0] + real[1] * sent[1] + real[2] * sent[2])) * 180 / M_PI);
+}
+
+static void figure_step(void)
+{
+    double t = now_us / 1e6, fix = figure_angle(t - 0.1) * M_PI / 180;
+    if ((now_us / 50000) % 20 == 2)
+    {
+        rs_sim_truth_t p;
+        motion_figure(t - 0.1, &p);
+        /* What a receiver sees of a loop: the speed over the ground, and backwards at the top */
+        double over_ground = p.speed_kmh * (figure_loop ? cos(fix) : 1);
+        char body[100], s[110];
+        int cs = (int)lrint((t - 0.1) * 100);
+        snprintf(body, sizeof(body), "$GNRMC,00%02d%02d.%02d,A,4530.0,N,00900.0,E,%.3f,%.2f,301226,,,A", cs / 6000, cs / 100 % 60,
+                 cs % 100, fabs(over_ground) / 1.852, over_ground < 0 ? 270.0 : 90.0);
+        int n = snprintf(s, sizeof(s), "%s*%02X\r\n", body, rs_nmea_checksum(body));
+        rs_node_receive_gps(&node, s, n, now_us);
+    }
+    now_us += 50000;
+    rs_sim_set_time(&sim, now_us / 1e6);
+    double angle = fabs(figure_angle(now_us / 1e6));
+    if (figure_loop && angle > 0 && angle < 360) /* the simulator has no vertical path: add its load */
+    {
+        double load = 180 / 3.6 * figure_rate * M_PI / 180 / 9.81 * figure_sign;
+        double lsb = 32768.0 / (2 << (sim.mpu[0x1C] >> 3 & 3));
+        int z = (int16_t)(sim.mpu[0x3F] << 8 | sim.mpu[0x40]) + (int)lrint(load * lsb);
+        TEST_ASSERT_INT_WITHIN(32767, 0, z);
+        sim.mpu[0x3F] = (uint8_t)((uint16_t)z >> 8);
+        sim.mpu[0x40] = (uint8_t)z;
+    }
+    rs_node_step(&node, now_us);
+}
+
+static void test_operable_after_360_in_bank_and_pitch(void)
+{
+    static const struct { bool loop; double rate, sign; const char *name; } figures[] = {
+        {false, 30, 1, "roll, right 30 deg/s"}, {false, 30, -1, "roll, left 30 deg/s"}, {false, 90, 1, "roll, right 90 deg/s"},
+        {false, 180, -1, "roll, left 180 deg/s"}, {true, 20, 1, "loop, 20 deg/s"}, {true, 40, 1, "loop, 40 deg/s"},
+    };
+    gnss_from = RS_GNSS_UART;
+    for (size_t k = 0; k < sizeof(figures) / sizeof(figures[0]); k++)
+    {
+        figure_loop = figures[k].loop, figure_rate = figures[k].rate, figure_sign = figures[k].sign;
+        rs_sim_init(&sim, motion_figure);
+        now_us = 0;
+        boot();
+        while (now_us < FIGURE_S * 1e6)
+            figure_step();
+        TEST_ASSERT_TRUE(att_has[1] && horizon_error() < 1);
+        double end = FIGURE_S + 360 / figure_rate, bad = 0;
+        float during = 0, after = 0, late = 0;
+        int empty = 0;
+        while (now_us < (end + 40) * 1e6)
+        {
+            figure_step();
+            double t = now_us / 1e6;
+            float e = att_has[1] ? horizon_error() : 0;
+            empty += !att_has[1];
+            if (t < end)
+                during = fmaxf(during, e);
+            else
+                after = fmaxf(after, e);
+            if (e > TSO_LIMIT_DEG || (!att_has[1] && t >= end))
+                bad = t - end;
+            if (t > end + 30)
+                late = fmaxf(late, e);
+        }
+        if (getenv("RS_TEST_VERBOSE"))
+            printf("AS396B 4.1, %-22s worst sent: during %5.1f, after %5.1f; empty %4.1f s; within 3 deg again %4.1f s after the end, then %.2f\n",
+                   figures[k].name, during, after, empty * 0.05, fmax(0, bad), late);
+        TEST_ASSERT_TRUE_MESSAGE(att_has[1] && att_has[2], figures[k].name);
+        TEST_ASSERT_TRUE_MESSAGE(late < TSO_LIMIT_DEG, figures[k].name);
+    }
+}
+
 static float demo_speed;
 static void motion_demo_flight(double t, rs_sim_truth_t *truth)
 {
@@ -1402,6 +1571,8 @@ int main(void)
     RUN_TEST(test_random_input_does_nothing);
     RUN_TEST(test_long_turn_needs_the_gps);
     RUN_TEST(test_gps_lost_in_a_turn);
+    RUN_TEST(test_standard_turn_against_as396b);
+    RUN_TEST(test_operable_after_360_in_bank_and_pitch);
     RUN_TEST(test_calibration_in_flight);
     RUN_TEST(test_align_to_the_track);
     RUN_TEST(test_airspeed);

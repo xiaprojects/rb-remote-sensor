@@ -72,6 +72,26 @@ Each of them is a known way to a wrong value, or a claim without evidence.
 | 6 | The accelerometer of some boards reads up to 1.17 g at rest, and is accepted | ATT-020 | PLAN Q14 |
 | 7 | The heading offset and a level calibration are not carried by fields 13-15, which RB-01 uses | HDG-050 | PLAN 7.7 |
 | 8 | RB-01 may open the node as its GPS until a udev rule exists | SYS-030 | [tutorial](../calibration.md#7-connect-it-to-rb-01) |
+| 9 | Roll or pitch is up to 8.5° wrong for some seconds while rolling into or out of a standard turn at 156 kt, simulated with GNSS at 1 Hz | ATT-060 | [comparison](#comparison-with-as396b) |
+
+## Comparison with AS396B
+
+Two limits for a gyroscopic horizon, from SAE AS396B (1958) as printed in the FAA's TSO-C4c, used as a yardstick for the attitude that the node sends.
+**This is not a claim of compliance**: it is a simulation on a PC of two paragraphs out of many, without wind, vibration or temperature. Measured
+2026-12-30 with GNSS at 1 Hz, the filter unchanged.
+
+| Paragraph | Limit | Result |
+|---|---|---|
+| 4.5, a coordinated turn of 180° in one minute at 156 kt (23° of bank), both sides | bank or pitch error "resulting from" the turn: 3° | in the steady turn **0.2°**, after it **0.2°**. While rolling in or out, 5 s each, **up to 8.5°**, and over 3° for up to 5.5 s at a time |
+| 4.1, 360° in bank and 360° in pitch | "operable following" them | operable: roll and pitch are sent, and within 3° again 0.3 to 3.4 s after the end |
+
+- **4.5 can be read in two ways.** After the turn, as for the drift of a gyro, the limit is met. At every moment, it is not: the 1 Hz position arrives
+  late when the bank changes, and the output filters add about 0.45 s (6.3° without that delay). Which reading applies is for the authority's
+  representative. A faster GNSS shortens it: [tech debt](../tech-debt/gps-10hz.md).
+- **During the figures of 4.1 the horizon that is sent is wrong and nothing says so:** by 12° in a roll of 30 deg/s, 53° at 90 deg/s, 119° at
+  180 deg/s, 15° and 30° in loops of 20 and 40 deg/s. The standard asks only for what follows. A6 excludes such flight.
+- Tests: `test_standard_turn_against_as396b` and `test_operable_after_360_in_bank_and_pitch`. `RS_TEST_VERBOSE=1 build/host-tests/test_node` prints
+  the figures. They fail if the turn correction is taken away or made 30% weaker.
 
 ## Evidence today
 
