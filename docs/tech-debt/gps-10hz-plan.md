@@ -1,6 +1,6 @@
 # Plan: 10 positions per second from a directly connected GPS
 
-Issue: #8. **Status:** plan, 2026-12-30, not started. **Safety impact: yes**, the GPS corrects roll and pitch.
+Issue: #8. **Status:** plan, 2026-12-30. Built: only the recognition of new positions (2026-12-31). **Safety impact: yes**, the GPS corrects roll and pitch.
 Only for a receiver wired to the node (`GNSS-TTL`). With `GNSS-USB` the master decides the rate.
 
 ## In short
@@ -97,6 +97,13 @@ node puts back what it changed, says so once in `$RBDIA`, and does not try again
    configure again, once. Today that takes 10 s or more.
 
 **The position is never made worse to get the rate.** Roll and pitch go empty 3 s after the last fix, as today: nothing here hides a loss.
+
+## New positions only
+
+**Built 2026-12-31** (owner): some receivers send ten sentences per second, but the position changes once per second. Such a sentence is
+recognised, and the correction uses only new positions, with the time between them (`RB02_GpsRate.h`, the same file as in rb-esp).
+A repeated one keeps the last correction, for 1.5 s at most. The owner flies it with the attitude filter using every new position.
+For step 4 of the list above: "the real rate" is `realRate`, the new positions per second, not the count of the `RMC`.
 
 ## Steps
 

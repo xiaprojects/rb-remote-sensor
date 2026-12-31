@@ -23,6 +23,8 @@
  * - a sentence without a good checksum, or with status V, is not a fix;
  * - the acceleration goes back to 0 RS_GPS_FRESH_MS after the last fix. The RB-02
  *   keeps the last one for as long as the GPS is silent;
+ * - at rest or without a track there is no acceleration. As in the RB-02, a fix that repeats the last
+ *   position, or the last speed and track, keeps the acceleration (RB02_GpsRate.h);
  * - no lateral acceleration on the first fix with a track: there is no turn to
  *   measure yet. The RB-02 measures it from a track of 0.
  */
@@ -32,6 +34,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "RB02_GpsRate.h"
 #include "rs_cmd.h"
 
 #define RS_GPS_FRESH_MS 3000 /* also the longest step between fixes, as GPS_COMP_MAX_DT_MS */
@@ -54,6 +57,9 @@ typedef struct
     float turn_rate;        /* deg/s of track, positive turning right */
     uint32_t fix_ms;        /* when it arrived */
     int32_t fix_of_day;     /* its UTC, ms */
+    RB02_GpsRate real;      /* which fixes are really new, and how many per second */
+    float used_speed_kmh, used_track; /* of the last fix that was */
+    bool used_have_track;
 
     rs_line_t line;
     uint32_t first_baud, baud;

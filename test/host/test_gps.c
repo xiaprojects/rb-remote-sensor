@@ -47,7 +47,8 @@ static void feed(uint32_t ms, const char *body)
 static void rmc(uint32_t ms, const char *utc, const char *knots, const char *track)
 {
     char b[100];
-    snprintf(b, sizeof(b), "GNRMC,%s,A,3427.18000,S,05835.40000,W,%s,%s,271026,,,A", utc, knots, track);
+    static unsigned n; /* every fix has its own position */
+    snprintf(b, sizeof(b), "GNRMC,%s,A,3427.%05u,S,05835.40000,W,%s,%s,271026,,,A", utc, ++n % 100000, knots, track);
     feed(ms, b);
 }
 
@@ -124,6 +125,56 @@ static void test_late_and_back_to_back_fixes(void)
     rmc(12000, "134510.20", "100.200", "52.30");
     TEST_ASSERT_EQUAL_FLOAT(along, g.along);
     TEST_ASSERT_EQUAL_UINT32(10100, g.fix_ms);
+}
+
+/* A turn of 6 deg/s at 100 kt: the same correction whether the receiver sends new positions or repeats them */
+static void test_the_turn_is_the_same_whatever_the_receiver_sends(void)
+{
+    static const struct
+    {
+        int period, pos, vel;
+        float real;
+        const char *why;
+    } cases[] = {
+        {1000, 1000, 1000, 1, "real 1 Hz"},
+        {200, 200, 200, 5, "real 5 Hz"},
+        {100, 100, 100, 10, "real 10 Hz"},
+        {100, 1000, 1000, 1, "10 Hz, new once per second"},
+        {100, 200, 200, 5, "10 Hz, new five times"},
+        {100, 100, 1000, 10, "10 Hz, position extrapolated"},
+    };
+    const float expected = (100.0f * 1.852f / 3.6f) * (6.0f * 3.14159265f / 180.0f) / 9.81f;
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+    {
+        setUp();
+        for (int t = 0; t <= 12000; t += cases[i].period)
+        {
+            char b[120];
+            int p = t / cases[i].pos * cases[i].pos, v = t / cases[i].vel * cases[i].vel;
+            snprintf(b, sizeof(b), "GNRMC,1345%02d.%02d,A,34%08.5f,S,058%08.5f,W,100.000,%.2f,271026,,,A", t / 1000,
+                     t % 1000 / 10, 20.0 + p * 0.00001, 30.0 + p * 0.00001, 10.0 + 6.0 * v / 1000);
+            feed((uint32_t)(10000 + t), b);
+            TEST_ASSERT_TRUE(rs_gps_fresh(&g, (uint32_t)(10000 + t)));
+            if (t > 3000)
+            {
+                TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.01f, expected, g.right, cases[i].why);
+                TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.05f, 6.0f, g.turn_rate, cases[i].why);
+            }
+        }
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.01f, cases[i].real, g.real.realRate, cases[i].why);
+    }
+    /* From now on only the time goes on: held for 1.5 s, then no correction */
+    for (int t = 100; t <= 2000; t += 100)
+    {
+        char b[120];
+        snprintf(b, sizeof(b), "GNRMC,1345%02d.%02d,A,3420.12000,S,05830.12000,W,100.000,82.00,271026,,,A", 12 + t / 1000,
+                 t % 1000 / 10);
+        feed((uint32_t)(22000 + t), b);
+        if (t > 1500)
+            TEST_ASSERT_EQUAL_FLOAT(0.0f, g.right);
+        else
+            TEST_ASSERT_TRUE(g.right > 0.3f);
+    }
 }
 
 static void test_midnight_and_time_decimals(void)
@@ -239,6 +290,7 @@ int main(void)
     RUN_TEST(test_longitudinal_acceleration);
     RUN_TEST(test_lateral_acceleration_through_north);
     RUN_TEST(test_late_and_back_to_back_fixes);
+    RUN_TEST(test_the_turn_is_the_same_whatever_the_receiver_sends);
     RUN_TEST(test_midnight_and_time_decimals);
     RUN_TEST(test_no_acceleration_without_a_usable_step);
     RUN_TEST(test_recorded_session);

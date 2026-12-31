@@ -25,7 +25,6 @@
 
 #define DEG2RAD (3.14159265359f / 180.0f)
 #define G 9.81f
-#define DAY_MS 86400000
 
 static const uint32_t rates[] = {9600, 38400, 115200, 57600, 19200, 4800};
 #define RATES (sizeof(rates) / sizeof(rates[0]))
@@ -35,6 +34,7 @@ void rs_gps_init(rs_gps_t *g, uint32_t baud, uint32_t now_ms)
     memset(g, 0, sizeof(*g));
     g->first_baud = g->baud = baud;
     g->heard_ms = now_ms;
+    RB02_GpsRate_Init(&g->real);
 }
 
 uint32_t rs_gps_baud(rs_gps_t *g, uint32_t now_ms)
@@ -86,22 +86,33 @@ static int32_t time_of_day(const char *s)
     return ms;
 }
 
-static void take_fix(rs_gps_t *g, int32_t of_day, float speed, bool have_track, float track, uint32_t now_ms)
+static void take_fix(rs_gps_t *g, int32_t of_day, float lat, float lon, float speed, bool have_track, float track,
+                     uint32_t now_ms)
 {
-    int32_t dt_ms = g->fix ? of_day - g->fix_of_day : 0;
-    if (g->fix && dt_ms == 0)
+    if (g->fix && of_day == g->fix_of_day)
         return; /* the same fix again: not news */
-    if (dt_ms < 0)
-        dt_ms += DAY_MS; /* midnight */
+    if (!g->fix)
+        RB02_GpsRate_Init(&g->real); /* no step across a loss */
+    int32_t dt_ms;
+    RB02_GpsRateResult news = RB02_GpsRate_Add(&g->real, of_day, now_ms, lat, lon, speed, track, &dt_ms);
+    bool moving = have_track && speed > RS_GPS_MIN_SPEED_KMH;
+    g->fix = true;
+    g->fix_ms = now_ms;
+    g->fix_of_day = of_day;
+    g->speed_kmh = speed;
+    g->have_track = have_track;
+    g->track = track;
+    if (news == RB02_GPSRATE_HOLD && moving)
+        return; /* a repetition: the turn goes on, its step is not over yet */
     /* The step is that of the fixes, not of their arrival */
     float dt = (float)dt_ms / 1000.0f;
     g->along = g->right = g->turn_rate = 0.0f;
-    if (dt_ms > 0 && dt_ms <= RS_GPS_FRESH_MS && have_track && speed > RS_GPS_MIN_SPEED_KMH)
+    if (dt_ms > 0 && dt_ms <= RS_GPS_FRESH_MS && moving)
     {
-        g->along = clamp((speed - g->speed_kmh) / dt / 3.6f / G, RS_GPS_MAX_ALONG_G);
-        if (g->have_track)
+        g->along = clamp((speed - g->used_speed_kmh) / dt / 3.6f / G, RS_GPS_MAX_ALONG_G);
+        if (g->used_have_track)
         {
-            float turned = track - g->track;
+            float turned = track - g->used_track;
             if (turned > 180.0f)
                 turned -= 360.0f;
             if (turned < -180.0f)
@@ -110,12 +121,21 @@ static void take_fix(rs_gps_t *g, int32_t of_day, float speed, bool have_track, 
             g->right = clamp(speed * g->turn_rate * DEG2RAD / 3.6f / G, RS_GPS_MAX_RIGHT_G);
         }
     }
-    g->fix = true;
-    g->fix_ms = now_ms;
-    g->fix_of_day = of_day;
-    g->speed_kmh = speed;
-    g->have_track = have_track;
-    g->track = track;
+    if (news != RB02_GPSRATE_NEW)
+        return; /* the next new fix is compared with the last new one */
+    g->used_speed_kmh = speed;
+    g->used_have_track = have_track;
+    g->used_track = track;
+}
+
+/* The minutes of ddmm.mmmm or dddmm.mmmm: enough to see a change of a few millimetres in a float */
+static float minutes(const char *s)
+{
+    const char *dot = strchr(s, '.');
+    float v = 0.0f;
+    if (dot == NULL || dot - s < 2 || !rs_nmea_number(dot - 2, 0.0f, 60.0f, &v))
+        return 0.0f;
+    return v;
 }
 
 void rs_gps_line(rs_gps_t *g, const char *line, uint32_t now_ms)
@@ -148,7 +168,7 @@ void rs_gps_line(rs_gps_t *g, const char *line, uint32_t now_ms)
     }
     /* Standing still, receivers leave the track empty and RB-01 sends 0 */
     bool have_track = rs_nmea_number(field[8], 0.0f, 360.0f, &track) && knots * 1.852f > RS_GPS_MIN_SPEED_KMH;
-    take_fix(g, of_day, knots * 1.852f, have_track, track, now_ms);
+    take_fix(g, of_day, minutes(field[3]), minutes(field[5]), knots * 1.852f, have_track, track, now_ms);
 }
 
 const char *rs_gps_push(rs_gps_t *g, char c, uint32_t now_ms)
