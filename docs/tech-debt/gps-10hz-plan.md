@@ -133,6 +133,13 @@ Steps 1 to 5 need no hardware. One pull request for step 1, one for 2 to 5.
 | 4 | On a NEO-M8N: 5 per second with two satellite systems, or 10 with GPS alone? | open. Proposed: 5 with two, most of the gain and more satellites |
 | 5 | May the calibration check use the turn rate over 1 s? | **not for now** (owner, 2026-12-30). The order above replaces it |
 
+**Decided on 2026-12-31:**
+
+- A builder may start, to a pull request. **No flight before the owner has seen the test of the gyro calibration.**
+- The pilot switches it: `$RBCMD,GPSRATE` with 1 (off), 5 or 10, on USB, with confirmation. Off after an update.
+- The attitude uses every new position, at the real rate.
+- Questions 3 and 4 stay open: the first version sends only the six commands of the table.
+
 ## Sources
 
 - RB-01: `roastbeef/main/gps.go`, read 2026-12-30.
