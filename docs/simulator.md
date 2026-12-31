@@ -93,6 +93,34 @@ once by each of the two nodes inside. Where the flight matters:
   To get it back, calibrate, or send `MAG,CALIBRATION=12.00;-8.00;20.00;48.00;46.00;51.00;0`.
 - The settings are kept apart from those of a real node on the same board.
 
+## Testing the commands
+
+`tools/test_commands.py` sends every command, and wrong ones, and compares the answers and the stream with the simulated flight.
+It refuses a board with another image.
+
+```sh
+esptool.py --chip esp32c3 -p /dev/ttyACM0 read_flash 0x200000 0x6000 settings.bin   # reads only, but restarts the board
+tools/test_commands.py /dev/ttyACM0 --settings settings.bin                          # the short part, at any time
+tools/test_commands.py /dev/ttyACM0 --settings settings.bin --part circuit           # MAGSWING, MAGCAL,START, MAGALIGN, IASZERO, CAGE
+tools/test_commands.py /dev/ttyACM0 --settings settings.bin --part level --reset     # MAGCAL,LEVEL and GROUND, then RESET,ALL
+```
+
+| Part | Takes |
+|---|---|
+| `short` | 1.5 minutes |
+| `circuit` | 12.5 minutes, started within 15 s of a restart. Else it first waits for the next circuit |
+| `level` | 8 minutes, the same |
+
+- **The copy is needed to leave the board as it was**: the node tells only its compass calibration and axes, not `PANEL`, `FILT`, `TCCAL`
+  and the others. It is not for the repository. With `--assume-defaults` the board is left with the firmware's defaults.
+- The settings are written back at the end and after Ctrl-C. Pulling the cable or `kill -9` prevents it: the commands to do it by hand
+  are printed at the start.
+- Two things are not put back, and change nothing the node does: the residual and sample count stored with a calibration, and
+  whether the IMU axes are stored or the template's.
+- If `esptool` stops with "Corrupt data" the board stays silent: run it again. It can take several tries.
+- Exit code: 0 all passed, 1 something failed or was not restored, 2 not started, 130 stopped by hand and restored.
+- On a PC: `tools/test_commands.py <port that rb11_sim --flight prints> --assume-defaults`.
+
 ## Watch out
 
 - RB-01 may take the board for its GPS ([protocol.md](protocol.md#connecting-to-rb-01)). It would then show a false position and time.

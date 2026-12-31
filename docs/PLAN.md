@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Updated | 2026-12-30 |
+| Updated | 2026-12-31 |
 | Restore point | [RESTORE-POINT.md](RESTORE-POINT.md), the first commit |
 | EMS model | started: nine type K probes, Phase 9. Builds and host tests only; no chip tried. RB-01 reads `$RBEMS`/`$RBCYL` and `$RBDIA` in the owner's uncommitted roastbeef changes (9.4, 2026-12-23), not tried with a node |
 | Done | all the software of Phases 0-6 that needs no hardware: GPS, in-flight compass calibration, pitot, four IMUs, three barometers. Host tests pass plain and sanitized, all seven C3 images build, the PC sample runs end to end |
@@ -25,6 +25,7 @@
 | Eleventh hardware run | 2026-12-20, image `920e96ccf026` with the calibration commands. The calibration survived the update from settings version 2. Dump, `MAGCAL,RESET`, restore: the same text and the heading back. Axes turned by half a turn: roll and pitch reversed, heading 180 degrees away; then restored. Two resets over USB: the same dump, heading within 2 degrees, roll and pitch within 1 degree; all three back 12.7 s after the reset with the board still, 22.2 s when it moved during the gyro calibration. The node's roll and pitch stayed within about 0.3 degrees of the accelerometer. Not a real power-off |
 | Twelfth hardware run | 2026-12-28, a bare ESP32-C3 rev 1.1 with an empty flash, new image `RB-11-C3-SIM-BENCH` (2.7). A whole circuit, 754 s, no bad line: `$RBATT` 10.0 Hz, `$RBAIR` 2.0 Hz, `$GNRMC` 5.0 Hz, `$RBCYL` and `$RBEMS` 1.0 Hz. In flight roll within 1.0 degree of the simulated flight, pitch 0.5, compass 5.7. Every command of both models confirmed, but `IASZERO` and the filters were not checked beyond that. Loop 9 ms of 50; **397 ms once, for the fit of a compass swing**: a gap of 0.49 s in `$RBATT`, on the ground, also on a real node. A second run: `MAGCAL,START` after take-off ended OK 232 s later, residual 0.23%, during the second full turn. Not tried with RB-01 |
 | Thirteenth hardware run | 2026-12-30, bare ESP32-C3 rev 1.1: update over USB with `SIM-BENCH` 0.0.1, 0.0.2 and 0.0.1, settings and serial number the same each time. `KNOB`: boots, hello every 10 s, no key line in 180 s and in 120 s after a reset. Its own image is back. [Report](bench-2026-12-30.md) |
+| Fourteenth hardware run | 2026-12-31, the same board and image: every `$RBCMD` but another `GPSBAUD`, with `tools/test_commands.py` (#18). All obeyed, 66 wrong lines dropped. `RESET,ALL` confirmed once: the image is older than the correction. **`PANEL` does not correct the compass**, up to 9 degrees with 5 of roll. [Report](bench-2026-12-31.md) |
 | Remote commands (RBP-008) | the hello `$RBDSP` is built in both models (4.9): host tests and all C3 images. Seen on a board 2026-12-28, but from the simulator, which puts both groups in it; **not from a real node, nor with RB-01**. The confirmations are corrected in both models (4.8), 2026-12-29: host tests only |
 | Knob model (RBP-015) | `RB-11-C3-KNOB` sends `$RBCMD,NAV` (Phase 10), 2026-12-29. On a board 2026-12-30: hello and silence only; **no contact tried** |
 | Not verified | the contacts, pins and serial output of the knob model on hardware; the filter correction of #2 on hardware; the hello and the corrected confirmations on hardware; a real power-off; the udev rule of the tutorial; the GPS port; every other sensor |

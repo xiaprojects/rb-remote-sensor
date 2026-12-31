@@ -33,6 +33,7 @@ components/rs_platform/     ESP-IDF glue
 components/rs_sim/          simulated GY-91, thermocouples and flight, BENCH and tests only
 test/host/                  CMake + Unity, scripted I2C bus, fixtures, rb11_sim (a node on the PC)
 tools/rb11.py               PC monitor and command sender
+tools/test_commands.py      test of every $RBCMD on a flight simulator board
 BuildMachine.sh             builds templates into merged images
 ```
 
