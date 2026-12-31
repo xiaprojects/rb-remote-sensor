@@ -10,7 +10,7 @@
 | understand or change the firmware | [Architecture](architecture.md), [Code reuse map](reuse-map.md) |
 | know the requirements, the hazards and what is missing for certification | [Certification](certification/README.md) |
 | see what is done, tested and still open | [Development plan](PLAN.md) |
-| read what was measured on a board | [Bench report 2026-12-30](bench-2026-12-30.md) |
+| read what was measured on a board | [Update and knob, 2026-12-30](bench-2026-12-30.md), [remote commands, 2026-12-31](bench-2026-12-31.md) |
 | know what was accepted for now and should be improved | [tech-debt](tech-debt/) |
 
 ## The shortest version
